@@ -1,0 +1,15 @@
+body {
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.card {
+    border: none;
+}
+
+.alert-list .alert {
+    margin-bottom: 0.5rem;
+}
+
+textarea {
+    resize: vertical;
+}
