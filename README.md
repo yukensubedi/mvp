@@ -19,25 +19,64 @@ VidInsights is a production-ready Django project that orchestrates AI-powered in
 - Redis (local or hosted)
 - Optional: Docker & Docker Compose
 
-### Local Setup
+### 1. Create a virtual environment
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements/dev.txt
+```
+
+If you prefer `pipenv`/`poetry`, install the packages from `requirements/dev.txt` using your preferred tool.
+
+### 2. Configure environment variables
+
+Copy the provided example file and adjust any values (e.g., database URL, AI provider tokens) to match your environment:
+
+```bash
 cp .env.example .env
+```
+
+The development settings will read this file automatically.
+
+### 3. Provision Redis
+
+The Celery worker and request workflow expect an accessible Redis instance. The quickest local option is Docker:
+
+```bash
+docker run --name vidinsights-redis -p 6379:6379 -d redis:7
+```
+
+Alternatively, point the `REDIS_URL` variable in `.env` at an existing Redis server.
+
+### 4. Apply database migrations
+
+```bash
 python manage.py migrate --settings=config.settings.dev
+```
+
+### 5. Start the Django development server
+
+```bash
 python manage.py runserver --settings=config.settings.dev
 ```
 
 Visit <http://localhost:8000> to access the dashboard.
 
-### Celery Worker
+### 6. Start the Celery worker
 
-In a separate terminal:
+Open a second terminal (with the same virtual environment activated) and run:
 
 ```bash
 celery -A config.celery.app worker -l info
+```
+
+The Makefile provides shortcuts for the most common commands:
+
+```bash
+make migrate
+make run
+make worker
 ```
 
 ### Running Tests
