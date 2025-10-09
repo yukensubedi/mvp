@@ -5,7 +5,7 @@ VidInsights is a production-ready Django project that orchestrates AI-powered in
 ## Features
 
 - 🔐 Environment-first configuration with `django-environ` and secure production defaults
-- 🧠 Pluggable AI client service layer with a development mock client
+- 🧠 Pluggable AI client service layer with Google Gemini production integration and a development mock fallback
 - ⚙️ Celery + Redis task queue scaffold for asynchronous analysis
 - 📊 Dashboard with submission form, recent analysis history, and structured insights
 - 🧪 pytest + Django test suite scaffolding
@@ -37,7 +37,13 @@ Copy the provided example file and adjust any values (e.g., database URL, AI pro
 cp .env.example .env
 ```
 
-The development settings will read this file automatically.
+The development settings will read this file automatically. Key variables include:
+
+- `AI_PROVIDER`: Set to `auto` (default) to automatically use Gemini when an API key is present or `gemini` to force the real client.
+- `GEMINI_API_KEY`: Required when using the Gemini provider. Generate one from the [Google AI Studio](https://aistudio.google.com/) console.
+- `GEMINI_MODEL`: Optional override for the Gemini model name (`gemini-1.5-flash` by default).
+
+If no API key is supplied the platform falls back to the built-in mock client for local experimentation.
 
 ### 3. Provision Redis
 
@@ -105,8 +111,8 @@ The web service will be available at <http://localhost:8000>.
 ## Extending AI Integrations
 
 - Implement provider-specific clients inside `analysis/services/clients.py` inheriting from `BaseAIClient`.
-- Update dependency lists with the SDK for the chosen provider.
-- Wire the client via settings/environment variables, replacing the mock implementation used for development.
+- Update dependency lists with the SDK for the chosen provider and expose configuration via environment variables.
+- Wire the client via the factory in `analysis/services/factory.py`, similar to how the Gemini integration is registered.
 
 ## License
 

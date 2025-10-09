@@ -15,6 +15,9 @@ env = environ.Env(
     DATABASE_URL=(str, "sqlite:///" + str(BASE_DIR / "db.sqlite3")),
     REDIS_URL=(str, "redis://redis:6379/0"),
     CSRF_TRUSTED_ORIGINS=(list[str], []),
+    AI_PROVIDER=(str, "auto"),
+    GEMINI_API_KEY=(str, ""),
+    GEMINI_MODEL=(str, "gemini-1.5-flash"),
 )
 
 environ.Env.read_env(BASE_DIR / ".env")
@@ -27,6 +30,10 @@ DEBUG = env("DEBUG")
 
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS")
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS")
+
+AI_PROVIDER = env("AI_PROVIDER")
+GEMINI_API_KEY = env("GEMINI_API_KEY") or None
+GEMINI_MODEL = env("GEMINI_MODEL")
 
 # Application definition
 INSTALLED_APPS = [

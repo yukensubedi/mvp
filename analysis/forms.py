@@ -24,3 +24,11 @@ class VideoAnalysisForm(forms.Form):
             existing_classes = field.widget.attrs.get("class", "")
             css_class = "form-select" if name == "platform" else "form-control"
             field.widget.attrs["class"] = (existing_classes + f" {css_class}").strip()
+        self.fields["url"].widget.attrs.setdefault(
+            "placeholder",
+            "https://www.youtube.com/watch?v=example",
+        )
+        self.fields["objectives"].widget.attrs.setdefault(
+            "placeholder",
+            "Increase watch time, lift conversions, reinforce brand story...",
+        )
