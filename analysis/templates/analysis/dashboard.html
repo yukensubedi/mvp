@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% load static %}
+
+{% block title %}Strategy Whiteboard{% endblock %}
+
+{% block content %}
+<div class="whiteboard-shell">
+    <aside class="whiteboard-panel" data-panel="palette">
+        <div class="panel-card">
+            <h2>Blocks</h2>
+            <p class="small text-muted mb-3">Drag blocks onto the canvas and connect them to design your insight flow.</p>
+            <div class="block-palette" id="blockPalette">
+                <button type="button" class="palette-item" data-block="video-source">
+                    <strong>Video input</strong>
+                    <span>Paste a link and set objectives.</span>
+                </button>
+                <button type="button" class="palette-item" data-block="gemini-insights">
+                    <strong>Gemini analysis</strong>
+                    <span>Structured highlights powered by {{ provider_label }}.</span>
+                </button>
+                <button type="button" class="palette-item" data-block="conversation-hub">
+                    <strong>Conversation hub</strong>
+                    <span>Chat with Gemini about the current video.</span>
+                </button>
+            </div>
+        </div>
+        {% if messages %}
+            <div class="panel-card">
+                <h2>System</h2>
+                <div class="history-list">
+                    {% for message in messages %}
+                        <div class="history-item">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+    </aside>
+
+    <section class="whiteboard-canvas-wrapper">
+        <div class="whiteboard-grid"></div>
+        <svg class="connection-layer" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div class="whiteboard-canvas" id="whiteboardCanvas" data-analyze-url="{% url 'analysis:api_analyze' %}" data-chat-url="{% url 'analysis:api_chat' %}">
+            <div class="board-node" data-node-id="video-source" data-node-type="video" style="--node-x: 48px; --node-y: 120px;">
+                <span class="node-port" data-port="output"></span>
+                <div class="node-header">
+                    <div>
+                        <div class="node-title">Video input</div>
+                        <div class="node-subtitle">Drop a link and tell us the objective.</div>
+                    </div>
+                    <span class="node-drag-handle">Drag</span>
+                </div>
+                <div class="node-body">
+                    <form id="whiteboardAnalysisForm" class="node-form" method="post" novalidate>
+                        {% csrf_token %}
+                        <div class="form-floating">
+                            {{ form.platform }}
+                            <label for="{{ form.platform.id_for_label }}">Platform</label>
+                            {% for error in form.platform.errors %}
+                                <div class="invalid-feedback d-block">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        <div>
+                            <label class="form-label" for="{{ form.url.id_for_label }}">Video URL</label>
+                            {{ form.url }}
+                            {% if form.url.help_text %}
+                                <div class="form-text text-muted">{{ form.url.help_text }}</div>
+                            {% endif %}
+                            {% for error in form.url.errors %}
+                                <div class="invalid-feedback d-block">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        <div>
+                            <label class="form-label" for="{{ form.objectives.id_for_label }}">Content objectives</label>
+                            {{ form.objectives }}
+                            {% if form.objectives.help_text %}
+                                <div class="form-text text-muted">{{ form.objectives.help_text }}</div>
+                            {% endif %}
+                            {% for error in form.objectives.errors %}
+                                <div class="invalid-feedback d-block">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        <div class="node-footer">
+                            <span class="node-status" data-role="status">Idle</span>
+                            <button type="submit" class="btn btn-primary btn-sm px-3">Analyze</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="board-node" data-node-id="gemini-insights" data-node-type="insights" style="--node-x: 420px; --node-y: 96px;">
+                <span class="node-port" data-port="input"></span>
+                <span class="node-port" data-port="output"></span>
+                <div class="node-header">
+                    <div>
+                        <div class="node-title">Gemini analysis</div>
+                        <div class="node-subtitle">Highlights &amp; experiments</div>
+                    </div>
+                    <span class="node-drag-handle">Drag</span>
+                </div>
+                <div class="node-body" data-role="insight-body">
+                    <div class="node-status" data-role="insight-placeholder">Connect a video input to stream insights.</div>
+                    <div class="node-body d-none" data-role="insight-content">
+                        <div class="node-status">Confidence: <span data-role="confidence">—</span></div>
+                        <div>
+                            <h6 class="text-uppercase text-muted small mb-2">Highlights</h6>
+                            <ul class="node-list" data-role="highlights"></ul>
+                        </div>
+                        <div>
+                            <h6 class="text-uppercase text-muted small mb-2">Experiments</h6>
+                            <ul class="node-list" data-role="recommendations"></ul>
+                        </div>
+                        <div class="mt-2 small text-muted" data-role="raw-response"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="board-node" data-node-id="conversation-hub" data-node-type="chat" style="--node-x: 420px; --node-y: 340px;">
+                <span class="node-port" data-port="input"></span>
+                <div class="node-header">
+                    <div>
+                        <div class="node-title">Conversation hub</div>
+                        <div class="node-subtitle">Chat with Gemini</div>
+                    </div>
+                    <span class="node-drag-handle">Drag</span>
+                </div>
+                <div class="node-body">
+                    <div class="chat-window" data-role="chat-window">
+                        <div class="chat-message" data-role="chat-placeholder">
+                            <span class="chat-author">Assistant</span>
+                            <div class="chat-bubble">Connect this block to Gemini analysis to unlock live follow-ups.</div>
+                        </div>
+                    </div>
+                    <form class="chat-input" data-role="chat-form">
+                        <input type="text" class="form-control form-control-sm" placeholder="Ask about the video..." data-role="chat-input" disabled>
+                        <button type="submit" class="btn btn-primary btn-sm" disabled>Send</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <aside class="whiteboard-panel" data-panel="inspector">
+        <div class="panel-card">
+            <h2>Metrics</h2>
+            <div class="history-list">
+                <div class="metric-card">
+                    <span class="metric-label">Total runs</span>
+                    <span class="metric-value" data-role="metric-total">{{ metrics.total_runs }}</span>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">Avg confidence</span>
+                    <span class="metric-value" data-role="metric-confidence">{{ metrics.avg_confidence|floatformat:2 }}</span>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">Top platform</span>
+                    <span class="metric-value" data-role="metric-platform">{{ metrics.top_platform.label }}</span>
+                    <span class="small text-muted" data-role="metric-platform-count">{{ metrics.top_platform.count }} recent runs</span>
+                </div>
+            </div>
+        </div>
+        <div class="panel-card">
+            <h2>Timeline</h2>
+            {% if recent_logs %}
+                <div class="history-list" data-role="history-list">
+                    {% for log in recent_logs %}
+                        <div class="history-item">
+                            <strong>{{ log.get_platform_display }}</strong>
+                            <span class="d-block text-muted small">{{ log.created_at|naturaltime }}</span>
+                            <span class="d-block text-truncate small">{{ log.url }}</span>
+                            <span class="d-block small">Confidence: {{ log.confidence|floatformat:2 }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="empty-hint mb-0">No runs yet. Launch your first analysis to populate the history.</p>
+            {% endif %}
+        </div>
+    </aside>
+</div>
+
+<div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+{% endblock %}
+
+{% block extra_js %}
+    {{ metrics_payload|json_script:"metrics-data" }}
+    {{ history_payload|json_script:"history-data" }}
+    {% if result %}
+        {{ result|json_script:"initial-analysis" }}
+    {% endif %}
+    <script src="{% static 'js/whiteboard.js' %}"></script>
+{% endblock %}

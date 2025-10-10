@@ -1,0 +1,190 @@
+import json
+
+from django.contrib.auth import get_user_model
+from django.test import Client, TestCase
+from django.urls import reverse
+
+from accounts.models import Role
+
+from .models import VideoAnalysisLog
+from .services.clients import AnalysisError, GeminiAIClient
+
+
+class DashboardViewTests(TestCase):
+    def setUp(self) -> None:
+        self.client = Client()
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(
+            username="analyst",
+            password="testpass123",
+            email="analyst@example.com",
+        )
+        analyst_role = Role.objects.get(slug="analyst")
+        self.user.roles.add(analyst_role)
+
+    def _login(self) -> None:
+        logged_in = self.client.login(username="analyst", password="testpass123")
+        assert logged_in is True
+
+    def test_dashboard_requires_authentication(self) -> None:
+        response = self.client.get(reverse("analysis:dashboard"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/accounts/login/", response.url)
+
+    def test_dashboard_get(self) -> None:
+        self._login()
+        response = self.client.get(reverse("analysis:dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Video input")
+
+    def test_dashboard_requires_role_membership(self) -> None:
+        user_model = get_user_model()
+        viewer = user_model.objects.create_user(
+            username="viewer",
+            password="pass1234",
+            email="viewer@example.com",
+        )
+        logged_in = self.client.login(username=viewer.username, password="pass1234")
+        assert logged_in is True
+
+        response = self.client.get(reverse("analysis:dashboard"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_dashboard_post_invalid(self) -> None:
+        self._login()
+        response = self.client.post(reverse("analysis:dashboard"), data={})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Analyze")
+
+    def test_dashboard_creates_log_on_success(self) -> None:
+        self._login()
+        payload = {
+            "platform": "youtube",
+            "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "objectives": "Increase watch time",
+        }
+        response = self.client.post(reverse("analysis:dashboard"), data=payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(VideoAnalysisLog.objects.count(), 1)
+        log = VideoAnalysisLog.objects.first()
+        assert log is not None
+        self.assertAlmostEqual(log.confidence, 0.82, places=2)
+        self.assertTrue(log.raw_response)
+
+    def test_api_analyze_returns_payload(self) -> None:
+        self._login()
+        payload = {
+            "platform": "tiktok",
+            "url": "https://www.tiktok.com/@creator/video/123",
+            "objectives": "Boost watch time",
+        }
+        response = self.client.post(reverse("analysis:api_analyze"), data=payload)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["ok"])
+        self.assertIn("payload", data)
+        self.assertEqual(VideoAnalysisLog.objects.count(), 1)
+
+    def test_api_chat_handles_follow_up(self) -> None:
+        self._login()
+        payload = {
+            "platform": "youtube",
+            "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "objectives": "Improve retention",
+        }
+        self.client.post(reverse("analysis:api_analyze"), data=payload)
+        message_payload = {
+            "platform": payload["platform"],
+            "url": payload["url"],
+            "objectives": payload["objectives"],
+            "history": [],
+            "message": "What hook should we test next?",
+        }
+        response = self.client.post(
+            reverse("analysis:api_chat"),
+            data=json.dumps(message_payload),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["response"])
+
+
+class GeminiClientParsingTests(TestCase):
+    def setUp(self) -> None:
+        self.client_instance = GeminiAIClient.__new__(GeminiAIClient)
+
+    def test_parse_response_returns_structured_lists(self) -> None:
+        class _SuccessResponse:
+            def __init__(self) -> None:
+                self._text = (
+                    "Highlights:\n"
+                    "- Compelling first five seconds\n"
+                    "Improvements:\n"
+                    "- Clarify CTA\n"
+                    "- Tighten pacing\n"
+                    "- Add subtitles\n"
+                    "Quick wins:\n"
+                    "- Test thumbnail contrast\n"
+                    "- Pin comment with CTA\n"
+                    "Confidence: 0.58"
+                )
+                self.candidates = []
+
+            @property
+            def text(self) -> str:
+                return self._text
+
+        response = _SuccessResponse()
+        result = self.client_instance._parse_response(response)  # type: ignore[arg-type]
+
+        self.assertEqual(
+            result.highlights,
+            ["Compelling first five seconds"],
+        )
+        self.assertEqual(
+            result.recommendations,
+            [
+                "Clarify CTA",
+                "Tighten pacing",
+                "Add subtitles",
+                "Test thumbnail contrast",
+                "Pin comment with CTA",
+            ],
+        )
+        self.assertAlmostEqual(result.confidence or 0, 0.58, places=2)
+        self.assertEqual(result.raw_response, response.text)
+
+    def test_parse_response_raises_helpful_message_for_safety_block(self) -> None:
+        class _Rating:
+            def __init__(self) -> None:
+                self.blocked = True
+                self.category = "VIOLENCE"
+
+        class _PromptFeedback:
+            def __init__(self) -> None:
+                self.block_reason = "SAFETY"
+                self.safety_ratings = [_Rating()]
+
+        class _Candidate:
+            def __init__(self) -> None:
+                self.finish_reason = 2
+                self.content = type("Content", (), {"parts": []})()
+
+        class _FailureResponse:
+            def __init__(self) -> None:
+                self.prompt_feedback = _PromptFeedback()
+                self.candidates = [_Candidate()]
+
+            @property
+            def text(self) -> str:
+                raise ValueError("Invalid operation: finish reason is 2")
+
+        response = _FailureResponse()
+
+        with self.assertRaises(AnalysisError) as exc:
+            self.client_instance._parse_response(response)  # type: ignore[arg-type]
+
+        self.assertIn("blocked the request", str(exc.exception))
+        self.assertIn("Flagged categories", str(exc.exception))
