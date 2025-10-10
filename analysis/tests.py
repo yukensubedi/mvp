@@ -5,6 +5,7 @@ from django.urls import reverse
 from accounts.models import Role
 
 from .models import VideoAnalysisLog
+from .services.clients import AnalysisError, GeminiAIClient
 
 
 class DashboardViewTests(TestCase):
@@ -66,3 +67,60 @@ class DashboardViewTests(TestCase):
         log = VideoAnalysisLog.objects.first()
         assert log is not None
         self.assertAlmostEqual(log.confidence, 0.82, places=2)
+
+
+class GeminiClientParsingTests(TestCase):
+    def setUp(self) -> None:
+        self.client_instance = GeminiAIClient.__new__(GeminiAIClient)
+
+    def test_parse_response_handles_json_payload(self) -> None:
+        class _SuccessResponse:
+            def __init__(self) -> None:
+                self._text = (
+                    '{"highlights": ["Hook"], "recommendations": ["Improve"], "confidence": 0.5}'
+                )
+                self.candidates = []
+
+            @property
+            def text(self) -> str:
+                return self._text
+
+        response = _SuccessResponse()
+        result = self.client_instance._parse_response(response)  # type: ignore[arg-type]
+
+        self.assertEqual(result.highlights, ["Hook"])
+        self.assertEqual(result.recommendations, ["Improve"])
+        self.assertEqual(result.confidence, 0.5)
+
+    def test_parse_response_raises_helpful_message_for_safety_block(self) -> None:
+        class _Rating:
+            def __init__(self) -> None:
+                self.blocked = True
+                self.category = "VIOLENCE"
+
+        class _PromptFeedback:
+            def __init__(self) -> None:
+                self.block_reason = "SAFETY"
+                self.safety_ratings = [_Rating()]
+
+        class _Candidate:
+            def __init__(self) -> None:
+                self.finish_reason = 2
+                self.content = type("Content", (), {"parts": []})()
+
+        class _FailureResponse:
+            def __init__(self) -> None:
+                self.prompt_feedback = _PromptFeedback()
+                self.candidates = [_Candidate()]
+
+            @property
+            def text(self) -> str:
+                raise ValueError("Invalid operation: finish reason is 2")
+
+        response = _FailureResponse()
+
+        with self.assertRaises(AnalysisError) as exc:
+            self.client_instance._parse_response(response)  # type: ignore[arg-type]
+
+        self.assertIn("blocked the request", str(exc.exception))
+        self.assertIn("Flagged categories", str(exc.exception))
