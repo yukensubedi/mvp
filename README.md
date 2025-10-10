@@ -42,7 +42,7 @@ The development settings will read this file automatically. Key variables includ
 
 - `AI_PROVIDER`: Set to `auto` (default) to automatically use Gemini when an API key is present or `gemini` to force the real client.
 - `GEMINI_API_KEY`: Required when using the Gemini provider. Generate one from the [Google AI Studio](https://aistudio.google.com/) console.
-- `GEMINI_MODEL`: Optional override for the Gemini model name (`gemini-1.5-flash` by default).
+- `GEMINI_MODEL`: Optional override for the Gemini model name (`gemini-2.0-flash` by default). Set this to `gemini-2.5-flash` if you are using the Gemini 2.5 Flash release.
 
 If no API key is supplied the platform falls back to the built-in mock client for local experimentation.
 

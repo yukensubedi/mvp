@@ -16,6 +16,7 @@ from accounts.decorators import role_required
 
 from .forms import VideoAnalysisForm
 from .models import VideoAnalysisLog
+from .services.clients import AnalysisError
 from .services.factory import get_ai_client
 
 logger = logging.getLogger(__name__)
@@ -58,9 +59,12 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         if form.is_valid():
             try:
                 analysis_result = asyncio.run(_run_analysis(form))
+            except AnalysisError as exc:
+                logger.warning("Analysis failed: %s", exc)
+                messages.error(request, f"Analysis failed: {exc}")
             except Exception as exc:  # noqa: BLE001
                 logger.exception("Analysis failed")
-                messages.error(request, f"Analysis failed: {exc}")
+                messages.error(request, "Analysis failed due to an unexpected error.")
             else:
                 log = VideoAnalysisLog.objects.create(
                     platform=form.cleaned_data["platform"],
@@ -102,9 +106,12 @@ def run_analysis_api(request: HttpRequest) -> JsonResponse:
 
     try:
         analysis_result = asyncio.run(_run_analysis(form))
+    except AnalysisError as exc:
+        logger.warning("Analysis failed: %s", exc)
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
     except Exception as exc:  # noqa: BLE001
         logger.exception("Analysis failed")
-        return JsonResponse({"ok": False, "error": str(exc)}, status=500)
+        return JsonResponse({"ok": False, "error": "Unexpected server error."}, status=500)
 
     analysis_result["platform"] = form.cleaned_data["platform"]
     analysis_result["objectives"] = form.cleaned_data.get("objectives", "")
@@ -169,9 +176,12 @@ def run_follow_up_api(request: HttpRequest) -> JsonResponse:
                 message=message,
             )
         )
+    except AnalysisError as exc:
+        logger.warning("Follow-up failed: %s", exc)
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
     except Exception as exc:  # noqa: BLE001
         logger.exception("Follow-up failed")
-        return JsonResponse({"ok": False, "error": str(exc)}, status=500)
+        return JsonResponse({"ok": False, "error": "Unexpected server error."}, status=500)
 
     return JsonResponse({"ok": True, "response": response_text})
 

@@ -17,7 +17,7 @@ env = environ.Env(
     CSRF_TRUSTED_ORIGINS=(list[str], []),
     AI_PROVIDER=(str, "auto"),
     GEMINI_API_KEY=(str, ""),
-    GEMINI_MODEL=(str, "gemini-1.5-flash"),
+    GEMINI_MODEL=(str, "gemini-2.0-flash"),
 )
 
 environ.Env.read_env(BASE_DIR / ".env")

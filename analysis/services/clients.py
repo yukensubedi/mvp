@@ -118,7 +118,7 @@ class MockAIClient(BaseAIClient):
 class GeminiAIClient(BaseAIClient):
     """Client that calls Google's Gemini models for production analysis."""
 
-    default_model: str = "gemini-1.5-flash"
+    default_model: str = "gemini-2.0-flash"
 
     def __init__(self, api_key: str | None, *, model_name: str | None = None) -> None:
         if genai is None:
@@ -228,11 +228,16 @@ class GeminiAIClient(BaseAIClient):
         value_error: Exception | None = None
         content: str | None = None
 
-        if hasattr(response, "text"):
-            try:
-                content = response.text
-            except ValueError as exc:  # Gemini raises when no parts are returned.
-                value_error = exc
+        try:
+            text_value = getattr(response, "text")
+        except AttributeError:
+            text_value = None
+        except ValueError as exc:  # Gemini raises when no parts are returned.
+            value_error = exc
+            text_value = None
+        else:
+            if isinstance(text_value, str):
+                content = text_value
 
         candidates = getattr(response, "candidates", []) or []
         first_candidate = candidates[0] if candidates else None
