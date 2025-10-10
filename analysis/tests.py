@@ -74,11 +74,20 @@ class GeminiClientParsingTests(TestCase):
     def setUp(self) -> None:
         self.client_instance = GeminiAIClient.__new__(GeminiAIClient)
 
-    def test_parse_response_returns_raw_text(self) -> None:
+    def test_parse_response_returns_structured_lists(self) -> None:
         class _SuccessResponse:
             def __init__(self) -> None:
                 self._text = (
-                    '{"highlights": ["Hook"], "recommendations": ["Improve"], "confidence": 0.5}'
+                    "Highlights:\n"
+                    "- Compelling first five seconds\n"
+                    "Improvements:\n"
+                    "- Clarify CTA\n"
+                    "- Tighten pacing\n"
+                    "- Add subtitles\n"
+                    "Quick wins:\n"
+                    "- Test thumbnail contrast\n"
+                    "- Pin comment with CTA\n"
+                    "Confidence: 0.58"
                 )
                 self.candidates = []
 
@@ -89,9 +98,21 @@ class GeminiClientParsingTests(TestCase):
         response = _SuccessResponse()
         result = self.client_instance._parse_response(response)  # type: ignore[arg-type]
 
-        self.assertEqual(result.highlights, [])
-        self.assertEqual(result.recommendations, [])
-        self.assertIsNone(result.confidence)
+        self.assertEqual(
+            result.highlights,
+            ["Compelling first five seconds"],
+        )
+        self.assertEqual(
+            result.recommendations,
+            [
+                "Clarify CTA",
+                "Tighten pacing",
+                "Add subtitles",
+                "Test thumbnail contrast",
+                "Pin comment with CTA",
+            ],
+        )
+        self.assertAlmostEqual(result.confidence or 0, 0.58, places=2)
         self.assertEqual(result.raw_response, response.text)
 
     def test_parse_response_raises_helpful_message_for_safety_block(self) -> None:

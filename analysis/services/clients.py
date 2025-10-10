@@ -4,6 +4,7 @@ from __future__ import annotations
 import abc
 import asyncio
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -131,19 +132,21 @@ class GeminiAIClient(BaseAIClient):
         objectives_text = objectives.strip() or "Grow overall engagement and conversions."
         platform_name = platform.capitalize()
         return (
-            "Analyze the following short-form marketing video and craft insights that a creator "
-            "can act on immediately.\n"
+            "You are assisting a marketing team that needs quick, high-signal feedback for a "
+            "short-form video. Keep your response focused and skimmable.\n"
             f"Platform: {platform_name}\n"
             f"Video URL: {url}\n"
             f"Primary objectives: {objectives_text}\n\n"
-            "Respond strictly as a JSON object with keys `highlights`, `recommendations`, and "
-            "`confidence`. \n"
-            "- `highlights` should be an array of the two most compelling strengths of the video.\n"
-            "- `recommendations` should be an array of three concise experiments or changes that "
-            "could improve performance.\n"
-            "- `confidence` should be a float between 0 and 1 representing how confident you are "
-            "in the assessment.\n"
-            "Do not include code fences or any additional commentary."
+            "Return plain text using the following structure and nothing else:\n"
+            "Highlights:\n"
+            "- Two short bullets capturing what works well.\n"
+            "Improvements:\n"
+            "- Three short bullets that call out the most valuable changes.\n"
+            "Quick wins:\n"
+            "- Two bullets focused on fast experiments or tweaks.\n"
+            "Confidence: 0.xx (a float between 0 and 1).\n"
+            "Avoid marketing speak, keep bullets under 15 words, and do not wrap the output in "
+            "markdown code blocks."
         )
 
     def _parse_response(self, response: Any) -> AnalysisResult:
@@ -180,12 +183,95 @@ class GeminiAIClient(BaseAIClient):
         if content.startswith("```"):
             content = content.strip("`\n ")
 
+        structured = self._extract_structured_response(content)
+
         return AnalysisResult(
-            highlights=[],
-            recommendations=[],
-            confidence=None,
+            highlights=structured["highlights"],
+            recommendations=structured["recommendations"],
+            confidence=structured["confidence"],
             raw_response=content,
         )
+
+    def _extract_structured_response(self, content: str) -> dict[str, Any]:
+        """Derive highlight/recommendation lists from Gemini's plain text output."""
+
+        highlights: list[str] = []
+        improvements: list[str] = []
+        quick_wins: list[str] = []
+        confidence: float | None = None
+        current_section: str | None = None
+
+        def _normalise_entry(value: str) -> str:
+            cleaned = value.lstrip("-• ").strip()
+            return cleaned
+
+        for raw_line in content.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+
+            header = line.rstrip(":").lower()
+            if header in {"highlights", "strengths"}:
+                current_section = "highlights"
+                continue
+            if header in {"improvements", "recommendations", "opportunities"}:
+                current_section = "improvements"
+                continue
+            if header in {"quick wins", "next steps", "quick actions", "quick experiments"}:
+                current_section = "quick_wins"
+                continue
+
+            if line.lower().startswith("confidence"):
+                match = re.search(r"([0-9]+(?:\.[0-9]+)?)", line)
+                if match:
+                    try:
+                        confidence = float(match.group(1))
+                        if confidence > 1:
+                            confidence = min(confidence / 100, 1.0)
+                    except ValueError:
+                        confidence = None
+                continue
+
+            entry = _normalise_entry(line)
+            if not entry:
+                continue
+
+            if current_section == "highlights":
+                highlights.append(entry)
+            elif current_section == "improvements":
+                improvements.append(entry)
+            elif current_section == "quick_wins":
+                quick_wins.append(entry)
+
+        if not (highlights or improvements or quick_wins):
+            try:
+                payload = json.loads(content)
+            except json.JSONDecodeError:
+                payload = {}
+            if isinstance(payload, dict):
+                highlights = [
+                    str(item).strip()
+                    for item in payload.get("highlights", [])
+                    if str(item).strip()
+                ] or highlights
+                improvements = [
+                    str(item).strip()
+                    for item in payload.get("recommendations", [])
+                    if str(item).strip()
+                ] or improvements
+                raw_confidence = payload.get("confidence")
+                try:
+                    confidence = float(raw_confidence)
+                except (TypeError, ValueError):
+                    pass
+
+        recommendations = improvements + quick_wins
+
+        return {
+            "highlights": highlights,
+            "recommendations": recommendations,
+            "confidence": confidence,
+        }
 
     def _format_empty_response_message(
         self,
