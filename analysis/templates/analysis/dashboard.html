@@ -104,24 +104,42 @@
                             <span class="badge-soft">{{ result.platform|default:""|capfirst }}</span>
                             <span class="text-white-50 small">Confidence score</span>
                         </div>
-                        <div class="display-6 fw-semibold mb-0">{{ result.confidence|floatformat:2 }}</div>
+                        <div class="display-6 fw-semibold mb-0">
+                            {% if result.confidence is not None %}
+                                {{ result.confidence|floatformat:2 }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </div>
                     </div>
-                    <div class="mb-4">
-                        <h6 class="text-uppercase text-white-50 small mb-3">Highlights</h6>
-                        <ul class="list-unstyled insight-list mb-0">
-                            {% for highlight in result.highlights %}
-                                <li>{{ highlight }}</li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                    <div>
-                        <h6 class="text-uppercase text-white-50 small mb-3">Next experiments</h6>
-                        <ul class="list-unstyled insight-list mb-0">
-                            {% for recommendation in result.recommendations %}
-                                <li>{{ recommendation }}</li>
-                            {% endfor %}
-                        </ul>
-                    </div>
+                    {% if result.raw_response %}
+                        <div class="mb-4">
+                            <h6 class="text-uppercase text-white-50 small mb-3">Provider response</h6>
+                            <div class="raw-response bg-dark bg-opacity-25 border border-white border-opacity-10 rounded-3 p-3 text-white-50">
+                                {{ result.raw_response|linebreaksbr }}
+                            </div>
+                        </div>
+                    {% endif %}
+                    {% if result.highlights %}
+                        <div class="mb-4">
+                            <h6 class="text-uppercase text-white-50 small mb-3">Highlights</h6>
+                            <ul class="list-unstyled insight-list mb-0">
+                                {% for highlight in result.highlights %}
+                                    <li>{{ highlight }}</li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    {% endif %}
+                    {% if result.recommendations %}
+                        <div>
+                            <h6 class="text-uppercase text-white-50 small mb-3">Next experiments</h6>
+                            <ul class="list-unstyled insight-list mb-0">
+                                {% for recommendation in result.recommendations %}
+                                    <li>{{ recommendation }}</li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    {% endif %}
                 {% else %}
                     <div class="empty-state text-center text-white-50 p-5">
                         <p class="lead mb-2 text-white">You're one link away from actionable insights.</p>

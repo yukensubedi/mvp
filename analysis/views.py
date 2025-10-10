@@ -30,6 +30,7 @@ async def _run_analysis(form: VideoAnalysisForm) -> dict[str, object]:
         "highlights": result.highlights,
         "recommendations": result.recommendations,
         "confidence": result.confidence,
+        "raw_response": result.raw_response,
     }
 
 
@@ -61,7 +62,8 @@ def dashboard(request: HttpRequest) -> HttpResponse:
                     objectives=form.cleaned_data.get("objectives", ""),
                     highlights=analysis_result["highlights"],
                     recommendations=analysis_result["recommendations"],
-                    confidence=analysis_result["confidence"],
+                    confidence=analysis_result["confidence"] or 0.0,
+                    raw_response=analysis_result.get("raw_response", "") or "",
                 )
                 analysis_result["platform"] = form.cleaned_data["platform"]
                 context.update({

@@ -67,13 +67,14 @@ class DashboardViewTests(TestCase):
         log = VideoAnalysisLog.objects.first()
         assert log is not None
         self.assertAlmostEqual(log.confidence, 0.82, places=2)
+        self.assertTrue(log.raw_response)
 
 
 class GeminiClientParsingTests(TestCase):
     def setUp(self) -> None:
         self.client_instance = GeminiAIClient.__new__(GeminiAIClient)
 
-    def test_parse_response_handles_json_payload(self) -> None:
+    def test_parse_response_returns_raw_text(self) -> None:
         class _SuccessResponse:
             def __init__(self) -> None:
                 self._text = (
@@ -88,9 +89,10 @@ class GeminiClientParsingTests(TestCase):
         response = _SuccessResponse()
         result = self.client_instance._parse_response(response)  # type: ignore[arg-type]
 
-        self.assertEqual(result.highlights, ["Hook"])
-        self.assertEqual(result.recommendations, ["Improve"])
-        self.assertEqual(result.confidence, 0.5)
+        self.assertEqual(result.highlights, [])
+        self.assertEqual(result.recommendations, [])
+        self.assertIsNone(result.confidence)
+        self.assertEqual(result.raw_response, response.text)
 
     def test_parse_response_raises_helpful_message_for_safety_block(self) -> None:
         class _Rating:

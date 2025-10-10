@@ -18,6 +18,7 @@ class VideoAnalysisLog(models.Model):
     highlights = models.JSONField(default=list)
     recommendations = models.JSONField(default=list)
     confidence = models.FloatField(default=0.0)
+    raw_response = models.TextField(blank=True)
 
     class Meta:
         ordering = ["-created_at"]

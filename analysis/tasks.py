@@ -34,6 +34,7 @@ def analyze_video(self, payload: dict[str, Any]) -> dict[str, Any]:
         "highlights": result.highlights,
         "recommendations": result.recommendations,
         "confidence": result.confidence,
+        "raw_response": result.raw_response,
     }
 
     logger.info("Finished video analysis", extra={"result": response, "task_id": self.request.id})
