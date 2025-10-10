@@ -97,6 +97,7 @@
             this.canvas.querySelectorAll(".board-node").forEach((el) => {
                 this.registerNode(el);
             });
+            window.requestAnimationFrame(() => this.updateConnections());
             window.addEventListener("resize", () => this.updateConnections());
             window.addEventListener("pointermove", (event) => this._handlePointerMove(event));
             window.addEventListener("pointerup", () => this.cancelPendingConnection());
@@ -126,6 +127,7 @@
                 node = new BoardNode(this, el);
             }
             this.nodes.set(node.id, node);
+            this.updateConnections();
             return node;
         }
 
@@ -374,7 +376,10 @@
             this.type = element.dataset.nodeType;
             this.outputPort = element.querySelector('[data-port="output"]');
             this.inputPort = element.querySelector('[data-port="input"]');
-            this.dragHandle = element.querySelector(".node-drag-handle");
+            this.dragHandle =
+                element.querySelector(".node-drag-handle") ||
+                element.querySelector(".node-header") ||
+                null;
             this.label = element.querySelector(".node-title")?.textContent?.trim() || this.id;
             this._initDragging();
             this._initPorts();
@@ -389,7 +394,11 @@
                 return;
             }
             this.dragHandle.addEventListener("pointerdown", (event) => {
+                if (event.button && event.button !== 0) {
+                    return;
+                }
                 event.preventDefault();
+                event.stopPropagation();
                 this.element.classList.add("is-dragging");
                 this.dragHandle.setPointerCapture(event.pointerId);
                 const start = this.getPosition();
@@ -405,6 +414,7 @@
                 if (!this._dragState || event.pointerId !== this._dragState.pointerId) {
                     return;
                 }
+                event.preventDefault();
                 const dx = event.clientX - this._dragState.startX;
                 const dy = event.clientY - this._dragState.startY;
                 this.setPosition(this._dragState.baseX + dx, this._dragState.baseY + dy);
@@ -417,6 +427,7 @@
                 this.dragHandle.releasePointerCapture(event.pointerId);
                 this.element.classList.remove("is-dragging");
                 this._dragState = null;
+                this.board.updateConnections();
             });
         }
 
