@@ -1,4 +1,5 @@
 import json
+from unittest.mock import AsyncMock, patch
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
@@ -8,6 +9,7 @@ from accounts.models import Role
 
 from .models import VideoAnalysisLog
 from .services.clients import AnalysisError, AnalysisTruncatedError, GeminiAIClient
+from .services.metadata import VideoMetadata
 
 
 class DashboardViewTests(TestCase):
@@ -21,6 +23,19 @@ class DashboardViewTests(TestCase):
         )
         analyst_role = Role.objects.get(slug="analyst")
         self.user.roles.add(analyst_role)
+        metadata = VideoMetadata(
+            url="https://example.com/video",
+            platform="youtube",
+            title="Sample Clip",
+            author="Creator",
+            description="A quick description of the video",
+        )
+        self.metadata_patcher = patch(
+            "analysis.views.fetch_video_metadata",
+            new=AsyncMock(return_value=metadata),
+        )
+        self.metadata_patcher.start()
+        self.addCleanup(self.metadata_patcher.stop)
 
     def _login(self) -> None:
         logged_in = self.client.login(username="analyst", password="testpass123")
@@ -83,6 +98,7 @@ class DashboardViewTests(TestCase):
         data = response.json()
         self.assertTrue(data["ok"])
         self.assertIn("payload", data)
+        self.assertIn("metadata", data["payload"]["result"])
         self.assertEqual(VideoAnalysisLog.objects.count(), 1)
 
     def test_api_chat_handles_follow_up(self) -> None:

@@ -540,13 +540,21 @@ textarea {
 
 .connection-path {
     fill: none;
-    stroke: rgba(37, 99, 235, 0.7);
-    stroke-width: 3.4px;
+    stroke: rgba(37, 99, 235, 0.75);
+    stroke-width: 4px;
     stroke-linecap: round;
-    pointer-events: stroke;
+    stroke-linejoin: round;
     cursor: pointer;
     transition: stroke 0.2s ease, stroke-width 0.2s ease, filter 0.2s ease;
-    filter: drop-shadow(0 0 4px rgba(59, 130, 246, 0.3));
+    filter: drop-shadow(0 6px 14px rgba(37, 99, 235, 0.28));
+}
+
+.connection-layer .connection-path {
+    pointer-events: stroke;
+}
+
+.connection-layer .connection-label {
+    pointer-events: all;
 }
 
 .connection-path.is-pending {
@@ -556,8 +564,22 @@ textarea {
 
 .connection-path:hover {
     stroke: rgba(29, 78, 216, 0.95);
-    stroke-width: 3.8px;
-    filter: drop-shadow(0 0 6px rgba(29, 78, 216, 0.45));
+    stroke-width: 4.2px;
+    filter: drop-shadow(0 8px 18px rgba(29, 78, 216, 0.35));
+}
+
+.connection-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    fill: rgba(30, 41, 59, 0.82);
+    stroke: rgba(255, 255, 255, 0.9);
+    stroke-width: 3px;
+    paint-order: stroke fill;
+    pointer-events: auto;
+    text-anchor: middle;
+    dominant-baseline: middle;
+    filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.18));
+    cursor: pointer;
 }
 
 .board-node {
@@ -656,6 +678,18 @@ textarea {
 .board-node[data-node-type="insights"] .node-list::-webkit-scrollbar-thumb {
     background: rgba(100, 116, 139, 0.45);
     border-radius: 999px;
+}
+
+.board-node[data-node-type="insights"] .node-meta {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+    background: rgba(241, 245, 249, 0.75);
+    border-radius: 0.9rem;
+    padding: 0.65rem 0.75rem;
+    line-height: 1.35;
+    max-height: 96px;
+    overflow-y: auto;
+    backdrop-filter: blur(6px);
 }
 
 .board-node[data-node-type="insights"] [data-role="raw-response"] {
@@ -760,6 +794,15 @@ textarea {
 
 .node-port.is-active {
     animation: pulse 1.4s infinite;
+}
+
+.node-port.is-linked {
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.95), rgba(14, 165, 233, 0.9));
+    box-shadow: 0 14px 28px rgba(37, 99, 235, 0.3);
+}
+
+.node-port.is-linked::after {
+    box-shadow: 0 0 0 10px rgba(59, 130, 246, 0.14);
 }
 
 @keyframes pulse {

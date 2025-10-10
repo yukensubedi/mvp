@@ -18,22 +18,30 @@ from .forms import VideoAnalysisForm
 from .models import VideoAnalysisLog
 from .services.clients import AnalysisError
 from .services.factory import get_ai_client
+from .services.metadata import fetch_video_metadata
 
 logger = logging.getLogger(__name__)
 
 
 async def _run_analysis(form: VideoAnalysisForm) -> dict[str, object]:
     client = get_ai_client()
+    metadata = None
+    try:
+        metadata = await fetch_video_metadata(form.cleaned_data["url"])
+    except Exception:  # noqa: BLE001 - metadata failures should not block analysis
+        metadata = None
     result = await client.analyze(
         platform=form.cleaned_data["platform"],
         url=form.cleaned_data["url"],
         objectives=form.cleaned_data.get("objectives", ""),
+        metadata=metadata,
     )
     return {
         "highlights": result.highlights,
         "recommendations": result.recommendations,
         "confidence": result.confidence,
         "raw_response": result.raw_response,
+        "metadata": result.metadata.to_payload() if result.metadata else None,
     }
 
 
@@ -234,6 +242,11 @@ async def _run_follow_up(
 ) -> str:
     client = get_ai_client()
     objectives = form.cleaned_data.get("objectives", "")
+    metadata = None
+    try:
+        metadata = await fetch_video_metadata(form.cleaned_data["url"])
+    except Exception:  # noqa: BLE001 - conversational context should continue without metadata
+        metadata = None
     conversation = [
         {
             "role": entry.get("role", "user"),
@@ -248,6 +261,7 @@ async def _run_follow_up(
         objectives=objectives,
         conversation=conversation,
         message=message,
+        metadata=metadata,
     )
 
 

@@ -8,6 +8,7 @@
     }
 
     const toastRegion = document.getElementById("toastRegion");
+    const SVG_NS = "http://www.w3.org/2000/svg";
 
     function readJSON(id, fallback) {
         const el = document.getElementById(id);
@@ -99,6 +100,20 @@
             this.panelToggles = new Map();
             this.gridSize = 24;
             this.lastPayloads = new Map();
+            this.connectionGroup =
+                this.connectionLayer.querySelector(".connection-paths") ||
+                document.createElementNS(SVG_NS, "g");
+            if (!this.connectionGroup.classList.contains("connection-paths")) {
+                this.connectionGroup.setAttribute("class", "connection-paths");
+                this.connectionLayer.appendChild(this.connectionGroup);
+            }
+            this.connectionLabelGroup =
+                this.connectionLayer.querySelector(".connection-labels") ||
+                document.createElementNS(SVG_NS, "g");
+            if (!this.connectionLabelGroup.classList.contains("connection-labels")) {
+                this.connectionLabelGroup.setAttribute("class", "connection-labels");
+                this.connectionLayer.appendChild(this.connectionLabelGroup);
+            }
         }
 
         init() {
@@ -230,6 +245,26 @@
             return node;
         }
 
+        _createConnectionPath(isPending = false) {
+            const path = document.createElementNS(SVG_NS, "path");
+            path.classList.add("connection-path");
+            if (isPending) {
+                path.classList.add("is-pending");
+            }
+            path.setAttribute("stroke", "url(#connectionGradient)");
+            path.setAttribute("marker-end", "url(#connectionArrow)");
+            (this.connectionGroup || this.connectionLayer).appendChild(path);
+            return path;
+        }
+
+        _createConnectionLabel(text) {
+            const label = document.createElementNS(SVG_NS, "text");
+            label.classList.add("connection-label");
+            label.textContent = text;
+            (this.connectionLabelGroup || this.connectionLayer).appendChild(label);
+            return label;
+        }
+
         beginConnection(node, event) {
             const port = node.outputPort;
             if (!port || node.isRemoved) {
@@ -239,10 +274,7 @@
             if (this.pendingConnection) {
                 this.cancelPendingConnection();
             }
-            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-            path.classList.add("connection-path", "is-pending");
-            path.setAttribute("marker-end", "url(#connectionArrow)");
-            this.connectionLayer.appendChild(path);
+            const path = this._createConnectionPath(true);
             this.pendingConnection = {
                 from: node,
                 path,
@@ -377,8 +409,19 @@
                 event.preventDefault();
                 this.removeConnection(connectionId, true);
             });
-            this.connections.push({ id: connectionId, from: from.id, to: targetNode.id, path });
+            const labelText = `${from.getLabel()} → ${targetNode.getLabel()}`;
+            const label = this._createConnectionLabel(labelText);
+            label.dataset.connectionId = connectionId;
+            label.addEventListener("click", (event) => {
+                if (!(event.altKey || event.metaKey || event.ctrlKey)) {
+                    return;
+                }
+                event.preventDefault();
+                this.removeConnection(connectionId, true);
+            });
+            this.connections.push({ id: connectionId, from: from.id, to: targetNode.id, path, label });
             this.updateConnections();
+            this._syncPortLinkState();
             this._deliverCachedPayload(from, targetNode);
             this.showToast(
                 `Connected ${from.getLabel()} → ${targetNode.getLabel()} (Alt-click link to remove)`,
@@ -412,16 +455,45 @@
                 const toNode = this.nodes.get(connection.to);
                 if (!fromNode || !toNode || fromNode.isRemoved || toNode.isRemoved) {
                     connection.path.remove();
+                    if (connection.label) {
+                        connection.label.remove();
+                    }
                     return false;
                 }
                 const start = fromNode.getPortPosition("output");
                 const end = toNode.getPortPosition("input");
                 if (!start || !end) {
                     connection.path.remove();
+                    if (connection.label) {
+                        connection.label.remove();
+                    }
                     return false;
                 }
                 connection.path.setAttribute("d", cubicPath(start.x, start.y, end.x, end.y));
+                if (connection.label) {
+                    const midX = (start.x + end.x) / 2;
+                    const midY = (start.y + end.y) / 2;
+                    connection.label.setAttribute("x", midX);
+                    connection.label.setAttribute("y", midY);
+                }
                 return true;
+            });
+            this._syncPortLinkState();
+        }
+
+        _syncPortLinkState() {
+            const usage = new Map();
+            this.connections.forEach((connection) => {
+                const outputKey = `${connection.from}:output`;
+                usage.set(outputKey, (usage.get(outputKey) || 0) + 1);
+                const inputKey = `${connection.to}:input`;
+                usage.set(inputKey, (usage.get(inputKey) || 0) + 1);
+            });
+            this.nodes.forEach((node) => {
+                const outputCount = usage.get(`${node.id}:output`) || 0;
+                const inputCount = usage.get(`${node.id}:input`) || 0;
+                node.setPortLinked("output", outputCount > 0);
+                node.setPortLinked("input", inputCount > 0);
             });
         }
 
@@ -433,6 +505,9 @@
             const [connection] = this.connections.splice(index, 1);
             if (connection?.path) {
                 connection.path.remove();
+            }
+            if (connection?.label) {
+                connection.label.remove();
             }
             this.updateConnections();
             if (notify) {
@@ -460,6 +535,9 @@
             this.connections = this.connections.filter((connection) => {
                 if (connection.from === node.id || connection.to === node.id) {
                     connection.path.remove();
+                    if (connection.label) {
+                        connection.label.remove();
+                    }
                     return false;
                 }
                 return true;
@@ -475,6 +553,7 @@
             this.updatePaletteState(node.id, true);
             this.updateConnections();
             this._clearTargetableNodes();
+            this._syncPortLinkState();
             this.showToast(`${node.getLabel()} removed from the board.`, "info");
         }
 
@@ -844,6 +923,13 @@
             }
         }
 
+        setPortLinked(portType, state) {
+            const port = portType === "output" ? this.outputPort : this.inputPort;
+            if (port) {
+                port.classList.toggle("is-linked", Boolean(state));
+            }
+        }
+
         highlight() {
             if (this.isRemoved) {
                 return;
@@ -944,6 +1030,7 @@
             this.recommendationsEl = element.querySelector('[data-role="recommendations"]');
             this.confidenceEl = element.querySelector('[data-role="confidence"]');
             this.rawEl = element.querySelector('[data-role="raw-response"]');
+            this.metadataEl = element.querySelector('[data-role="video-summary"]');
         }
 
         receive(eventName, payload) {
@@ -984,6 +1071,36 @@
             if (this.rawEl) {
                 this.rawEl.textContent = result.raw_response || "";
             }
+            if (this.metadataEl) {
+                const summary = this._formatMetadata(result.metadata);
+                if (summary) {
+                    this.metadataEl.textContent = summary;
+                    this.metadataEl.classList.remove("d-none");
+                } else {
+                    this.metadataEl.textContent = "";
+                    this.metadataEl.classList.add("d-none");
+                }
+            }
+        }
+
+        _formatMetadata(metadata) {
+            if (!metadata) {
+                return "";
+            }
+            const pieces = [];
+            if (metadata.title) {
+                pieces.push(`“${metadata.title}”`);
+            }
+            if (metadata.author) {
+                pieces.push(`by ${metadata.author}`);
+            }
+            if (metadata.keywords && metadata.keywords.length) {
+                pieces.push(`Topics: ${metadata.keywords.slice(0, 4).join(", ")}`);
+            }
+            if (!pieces.length && metadata.description) {
+                pieces.push(metadata.description.slice(0, 160));
+            }
+            return pieces.join(" • ");
         }
     }
 
@@ -1009,6 +1126,7 @@
                     platform: payload?.platform,
                     url: payload?.url,
                     objectives: payload?.objectives,
+                    metadata: payload?.result?.metadata || null,
                 };
                 this.history = [];
                 this.isSending = false;
@@ -1019,7 +1137,8 @@
                 }
                 const result = payload?.result;
                 if (result && result.raw_response) {
-                    this.addMessage("assistant", result.raw_response);
+                    const intro = this._buildIntroMessage(result);
+                    this.addMessage("assistant", intro || result.raw_response);
                 } else {
                     this.addMessage(
                         "assistant",
@@ -1033,6 +1152,32 @@
         enableChat(state) {
             this.isEnabled = state;
             this._updateChatControls();
+        }
+
+        _buildIntroMessage(result) {
+            if (!result) {
+                return "";
+            }
+            const metadata = result.metadata || this.context?.metadata;
+            const pieces = [];
+            if (metadata?.title) {
+                const creator = metadata.author ? ` by ${metadata.author}` : "";
+                pieces.push(`Analyzing “${metadata.title}”${creator}.`);
+            }
+            if (result.highlights && result.highlights.length) {
+                pieces.push(`What worked: ${result.highlights.slice(0, 2).join(" · ")}.`);
+            }
+            if (result.recommendations && result.recommendations.length) {
+                pieces.push(
+                    `Next experiments: ${result.recommendations
+                        .slice(0, 3)
+                        .join(" · ")}.`,
+                );
+            }
+            if (!pieces.length && result.raw_response) {
+                return result.raw_response;
+            }
+            return pieces.join(" ");
         }
 
         _updateChatControls() {

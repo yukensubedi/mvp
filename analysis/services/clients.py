@@ -15,6 +15,8 @@ try:
 except ModuleNotFoundError:  # pragma: no cover - optional dependency for non-Gemini use
     genai = None
 
+from .metadata import VideoMetadata
+
 
 class AnalysisError(RuntimeError):
     """Raised when an analysis request fails."""
@@ -36,6 +38,7 @@ class AnalysisResult:
     recommendations: list[str]
     confidence: float | None = None
     raw_response: str | None = None
+    metadata: VideoMetadata | None = None
 
 
 class BaseAIClient(abc.ABC):
@@ -47,7 +50,14 @@ class BaseAIClient(abc.ABC):
         self.api_key = api_key
 
     @abc.abstractmethod
-    async def analyze(self, *, platform: str, url: str, objectives: str) -> AnalysisResult:
+    async def analyze(
+        self,
+        *,
+        platform: str,
+        url: str,
+        objectives: str,
+        metadata: VideoMetadata | None = None,
+    ) -> AnalysisResult:
         """Submit the video for analysis and return structured insights."""
 
     async def follow_up(
@@ -58,6 +68,7 @@ class BaseAIClient(abc.ABC):
         objectives: str,
         conversation: Sequence[dict[str, str]],
         message: str,
+        metadata: VideoMetadata | None = None,
     ) -> str:
         """Handle conversational follow-up prompts for a video analysis."""
 
@@ -75,8 +86,14 @@ class BaseAIClient(abc.ABC):
 class MockAIClient(BaseAIClient):
     """Fallback client used in development when real APIs are not configured."""
 
-    async def analyze(self, *, platform: str, url: str, objectives: str) -> AnalysisResult:  # noqa: D401
-        del url  # Unused in mocked flow.
+    async def analyze(
+        self,
+        *,
+        platform: str,
+        url: str,
+        objectives: str,
+        metadata: VideoMetadata | None = None,
+    ) -> AnalysisResult:  # noqa: D401
         platform_readable = platform.capitalize()
         objectives = objectives or "Drive engagement and conversions"
         highlights = [
@@ -88,11 +105,17 @@ class MockAIClient(BaseAIClient):
             "Experiment with A/B testing thumbnails tailored to your target audience.",
             f"Align copywriting with objective: {objectives}.",
         ]
+        if metadata and metadata.title:
+            highlights[0] = (
+                f"{platform_readable} video '{metadata.title}' opens with a solid hook."
+            )
+        metadata_payload = metadata.to_payload() if metadata else None
         raw_payload = json.dumps(
             {
                 "highlights": highlights,
                 "recommendations": recommendations,
                 "confidence": 0.82,
+                "metadata": metadata_payload,
             },
             ensure_ascii=False,
         )
@@ -102,6 +125,7 @@ class MockAIClient(BaseAIClient):
             recommendations=recommendations,
             confidence=0.82,
             raw_response=raw_payload,
+            metadata=metadata,
         )
 
     async def follow_up(
@@ -112,13 +136,15 @@ class MockAIClient(BaseAIClient):
         objectives: str,
         conversation: Sequence[dict[str, str]],
         message: str,
+        metadata: VideoMetadata | None = None,
     ) -> str:  # noqa: D401
         del url  # Mock response does not use URL context.
         context_hint = objectives or "general performance improvements"
         latest_exchange = conversation[-1]["content"] if conversation else ""
+        metadata_hint = f" '{metadata.title}'" if metadata and metadata.title else ""
         return (
             f"On {platform.capitalize()}, keep iterating on hooks and clarity. "
-            f"Focus on {context_hint}. In response to '{message}', "
+            f"Focus on {context_hint}{metadata_hint}. In response to '{message}', "
             f"double down on high-signal experiments. {latest_exchange}".strip()
         )
 
@@ -170,8 +196,20 @@ class GeminiAIClient(BaseAIClient):
             system_instruction=system_instruction,
         )
 
-    async def analyze(self, *, platform: str, url: str, objectives: str) -> AnalysisResult:  # noqa: D401
-        prompt = self._build_prompt(platform=platform, url=url, objectives=objectives)
+    async def analyze(
+        self,
+        *,
+        platform: str,
+        url: str,
+        objectives: str,
+        metadata: VideoMetadata | None = None,
+    ) -> AnalysisResult:  # noqa: D401
+        prompt = self._build_prompt(
+            platform=platform,
+            url=url,
+            objectives=objectives,
+            metadata=metadata,
+        )
         attempt = 0
         max_tokens = self.max_output_tokens
 
@@ -191,7 +229,7 @@ class GeminiAIClient(BaseAIClient):
                 raise AnalysisError(f"Gemini request failed: {exc}") from exc
 
             try:
-                return self._parse_response(response)
+                return self._parse_response(response, metadata=metadata)
             except AnalysisTruncatedError:
                 attempt += 1
                 if attempt > self.max_retry_attempts or max_tokens >= self.max_supported_tokens:
@@ -210,6 +248,7 @@ class GeminiAIClient(BaseAIClient):
         objectives: str,
         conversation: Sequence[dict[str, str]],
         message: str,
+        metadata: VideoMetadata | None = None,
     ) -> str:
         prompt = self._build_follow_up_prompt(
             platform=platform,
@@ -217,6 +256,7 @@ class GeminiAIClient(BaseAIClient):
             objectives=objectives,
             conversation=conversation,
             message=message,
+            metadata=metadata,
         )
         attempt = 0
         max_tokens = self.follow_up_max_output_tokens
@@ -248,15 +288,28 @@ class GeminiAIClient(BaseAIClient):
                 max_tokens = min(new_max_tokens, self.max_supported_tokens)
                 continue
 
-    def _build_prompt(self, *, platform: str, url: str, objectives: str) -> str:
+    def _build_prompt(
+        self,
+        *,
+        platform: str,
+        url: str,
+        objectives: str,
+        metadata: VideoMetadata | None,
+    ) -> str:
         objectives_text = objectives.strip() or "Grow overall engagement and conversions."
         platform_name = platform.capitalize()
-        return (
-            "You are assisting a marketing team that needs quick, high-signal feedback for a "
-            "short-form video. Keep your response focused and skimmable.\n"
-            f"Platform: {platform_name}\n"
-            f"Video URL: {url}\n"
-            f"Primary objectives: {objectives_text}\n\n"
+        metadata_fragment = metadata.to_prompt_fragment() if metadata else ""
+        context = [
+            "You are assisting a marketing team that needs quick, high-signal feedback for a short-form video.",
+            "Keep your response focused and skimmable.",
+            f"Platform: {platform_name}",
+            f"Video URL: {url}",
+        ]
+        if metadata_fragment:
+            context.append("Video context:")
+            context.append(metadata_fragment)
+        context.append(f"Primary objectives: {objectives_text}")
+        instructions = (
             "Return plain text using the following structure and nothing else:\n"
             "Highlights:\n"
             "- Two short bullets capturing what works well.\n"
@@ -265,11 +318,16 @@ class GeminiAIClient(BaseAIClient):
             "Quick wins:\n"
             "- Two bullets focused on fast experiments or tweaks.\n"
             "Confidence: 0.xx (a float between 0 and 1).\n"
-            "Avoid marketing speak, keep bullets under 15 words, and do not wrap the output in "
-            "markdown code blocks."
+            "Avoid marketing speak, keep bullets under 15 words, and do not wrap the output in markdown code blocks."
         )
+        return "\n".join(context) + "\n\n" + instructions
 
-    def _parse_response(self, response: Any) -> AnalysisResult:
+    def _parse_response(
+        self,
+        response: Any,
+        *,
+        metadata: VideoMetadata | None = None,
+    ) -> AnalysisResult:
         content = self._extract_text_blob(response)
         structured = self._extract_structured_response(content)
 
@@ -278,6 +336,7 @@ class GeminiAIClient(BaseAIClient):
             recommendations=structured["recommendations"],
             confidence=structured["confidence"],
             raw_response=content,
+            metadata=metadata,
         )
 
     def _extract_text_blob(self, response: Any) -> str:
@@ -416,6 +475,7 @@ class GeminiAIClient(BaseAIClient):
         objectives: str,
         conversation: Sequence[dict[str, str]],
         message: str,
+        metadata: VideoMetadata | None,
     ) -> str:
         objectives_text = objectives.strip() or "Drive higher engagement and conversions."
         header = [
@@ -426,6 +486,11 @@ class GeminiAIClient(BaseAIClient):
             "Respond in 3 short bullets with crisp, actionable insights.",
             "If context exists, reference it directly and avoid repeating the obvious.",
         ]
+
+        metadata_fragment = metadata.to_prompt_fragment() if metadata else ""
+        if metadata_fragment:
+            header.append("Video context:")
+            header.append(metadata_fragment)
 
         if conversation:
             header.append("Context from earlier messages:")
