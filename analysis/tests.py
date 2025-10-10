@@ -7,7 +7,7 @@ from django.urls import reverse
 from accounts.models import Role
 
 from .models import VideoAnalysisLog
-from .services.clients import AnalysisError, GeminiAIClient
+from .services.clients import AnalysisError, AnalysisTruncatedError, GeminiAIClient
 
 
 class DashboardViewTests(TestCase):
@@ -188,3 +188,20 @@ class GeminiClientParsingTests(TestCase):
 
         self.assertIn("blocked the request", str(exc.exception))
         self.assertIn("Flagged categories", str(exc.exception))
+
+    def test_parse_response_handles_truncated_finish_reason(self) -> None:
+        class _Candidate:
+            def __init__(self) -> None:
+                self.finish_reason = 3
+                self.content = type("Content", (), {"parts": []})()
+
+        class _Response:
+            def __init__(self) -> None:
+                self.candidates = [_Candidate()]
+
+        response = _Response()
+
+        with self.assertRaises(AnalysisTruncatedError) as exc:
+            self.client_instance._parse_response(response)  # type: ignore[arg-type]
+
+        self.assertIn("maximum response length", str(exc.exception))

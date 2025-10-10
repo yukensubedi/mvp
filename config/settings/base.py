@@ -17,7 +17,9 @@ env = environ.Env(
     CSRF_TRUSTED_ORIGINS=(list[str], []),
     AI_PROVIDER=(str, "auto"),
     GEMINI_API_KEY=(str, ""),
-    GEMINI_MODEL=(str, "gemini-2.0-flash"),
+    GEMINI_MODEL=(str, "gemini-2.5-flash"),
+    GEMINI_MAX_OUTPUT_TOKENS=(int, 4096),
+    GEMINI_FOLLOW_UP_MAX_OUTPUT_TOKENS=(int, 1024),
 )
 
 environ.Env.read_env(BASE_DIR / ".env")
@@ -34,6 +36,8 @@ CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS")
 AI_PROVIDER = env("AI_PROVIDER")
 GEMINI_API_KEY = env("GEMINI_API_KEY") or None
 GEMINI_MODEL = env("GEMINI_MODEL")
+GEMINI_MAX_OUTPUT_TOKENS = env("GEMINI_MAX_OUTPUT_TOKENS")
+GEMINI_FOLLOW_UP_MAX_OUTPUT_TOKENS = env("GEMINI_FOLLOW_UP_MAX_OUTPUT_TOKENS")
 
 # Application definition
 INSTALLED_APPS = [

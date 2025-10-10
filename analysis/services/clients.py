@@ -20,6 +20,14 @@ class AnalysisError(RuntimeError):
     """Raised when an analysis request fails."""
 
 
+class AnalysisTruncatedError(AnalysisError):
+    """Raised when Gemini truncates the response because of token limits."""
+
+    def __init__(self, message: str, *, finish_reason: str | None = None) -> None:
+        super().__init__(message)
+        self.finish_reason = finish_reason
+
+
 @dataclass
 class AnalysisResult:
     """Structured representation of an AI analysis response."""
@@ -118,9 +126,21 @@ class MockAIClient(BaseAIClient):
 class GeminiAIClient(BaseAIClient):
     """Client that calls Google's Gemini models for production analysis."""
 
-    default_model: str = "gemini-2.0-flash"
+    default_model: str = "gemini-2.5-flash"
+    default_max_output_tokens: int = 4096
+    default_follow_up_tokens: int = 1024
+    max_retry_attempts: int = 2
+    retry_token_multiplier: float = 1.75
+    max_supported_tokens: int = 8192
 
-    def __init__(self, api_key: str | None, *, model_name: str | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str | None,
+        *,
+        model_name: str | None = None,
+        max_output_tokens: int | None = None,
+        follow_up_max_output_tokens: int | None = None,
+    ) -> None:
         if genai is None:
             raise AnalysisError(
                 "google-generativeai must be installed to use the Gemini provider.",
@@ -135,6 +155,16 @@ class GeminiAIClient(BaseAIClient):
             "recommendations that improve watch-through rates, retention, and conversions."
         )
         self.model_name = model_name or self.default_model
+        raw_analysis_tokens = max_output_tokens or self.default_max_output_tokens
+        raw_follow_up_tokens = (
+            follow_up_max_output_tokens or self.default_follow_up_tokens
+        )
+        self.max_output_tokens = max(
+            256, min(int(raw_analysis_tokens), self.max_supported_tokens)
+        )
+        self.follow_up_max_output_tokens = max(
+            128, min(int(raw_follow_up_tokens), self.max_supported_tokens)
+        )
         self._model = genai.GenerativeModel(
             model_name=self.model_name,
             system_instruction=system_instruction,
@@ -142,22 +172,35 @@ class GeminiAIClient(BaseAIClient):
 
     async def analyze(self, *, platform: str, url: str, objectives: str) -> AnalysisResult:  # noqa: D401
         prompt = self._build_prompt(platform=platform, url=url, objectives=objectives)
+        attempt = 0
+        max_tokens = self.max_output_tokens
 
-        try:
-            response = await asyncio.to_thread(
-                self._model.generate_content,
-                prompt,
-                generation_config={
-                    "temperature": 0.25,
-                    "top_p": 0.9,
-                    "top_k": 32,
-                    "max_output_tokens": 1024,
-                },
-            )
-        except Exception as exc:  # noqa: BLE001
-            raise AnalysisError(f"Gemini request failed: {exc}") from exc
+        while True:
+            try:
+                response = await asyncio.to_thread(
+                    self._model.generate_content,
+                    prompt,
+                    generation_config={
+                        "temperature": 0.25,
+                        "top_p": 0.9,
+                        "top_k": 32,
+                        "max_output_tokens": max_tokens,
+                    },
+                )
+            except Exception as exc:  # noqa: BLE001
+                raise AnalysisError(f"Gemini request failed: {exc}") from exc
 
-        return self._parse_response(response)
+            try:
+                return self._parse_response(response)
+            except AnalysisTruncatedError:
+                attempt += 1
+                if attempt > self.max_retry_attempts or max_tokens >= self.max_supported_tokens:
+                    raise
+                new_max_tokens = int(max_tokens * self.retry_token_multiplier)
+                if new_max_tokens <= max_tokens:
+                    raise
+                max_tokens = min(new_max_tokens, self.max_supported_tokens)
+                continue
 
     async def follow_up(
         self,
@@ -175,22 +218,35 @@ class GeminiAIClient(BaseAIClient):
             conversation=conversation,
             message=message,
         )
+        attempt = 0
+        max_tokens = self.follow_up_max_output_tokens
 
-        try:
-            response = await asyncio.to_thread(
-                self._model.generate_content,
-                prompt,
-                generation_config={
-                    "temperature": 0.2,
-                    "top_p": 0.9,
-                    "top_k": 32,
-                    "max_output_tokens": 768,
-                },
-            )
-        except Exception as exc:  # noqa: BLE001
-            raise AnalysisError(f"Gemini follow-up failed: {exc}") from exc
+        while True:
+            try:
+                response = await asyncio.to_thread(
+                    self._model.generate_content,
+                    prompt,
+                    generation_config={
+                        "temperature": 0.2,
+                        "top_p": 0.9,
+                        "top_k": 32,
+                        "max_output_tokens": max_tokens,
+                    },
+                )
+            except Exception as exc:  # noqa: BLE001
+                raise AnalysisError(f"Gemini follow-up failed: {exc}") from exc
 
-        return self._extract_text_blob(response)
+            try:
+                return self._extract_text_blob(response)
+            except AnalysisTruncatedError:
+                attempt += 1
+                if attempt > self.max_retry_attempts or max_tokens >= self.max_supported_tokens:
+                    raise
+                new_max_tokens = int(max_tokens * self.retry_token_multiplier)
+                if new_max_tokens <= max_tokens:
+                    raise
+                max_tokens = min(new_max_tokens, self.max_supported_tokens)
+                continue
 
     def _build_prompt(self, *, platform: str, url: str, objectives: str) -> str:
         objectives_text = objectives.strip() or "Grow overall engagement and conversions."
@@ -241,6 +297,9 @@ class GeminiAIClient(BaseAIClient):
 
         candidates = getattr(response, "candidates", []) or []
         first_candidate = candidates[0] if candidates else None
+        finish_reason = self._normalize_finish_reason(
+            getattr(first_candidate, "finish_reason", None) if first_candidate else None
+        )
 
         if not content and first_candidate:
             candidate_content = getattr(first_candidate, "content", None)
@@ -254,9 +313,12 @@ class GeminiAIClient(BaseAIClient):
         if not content:
             message = self._format_empty_response_message(
                 response,
+                finish_reason=finish_reason,
                 first_candidate=first_candidate,
                 original_error=value_error,
             )
+            if finish_reason == "MAX_TOKENS":
+                raise AnalysisTruncatedError(message, finish_reason=finish_reason)
             raise AnalysisError(message)
 
         content = content.strip()
@@ -385,6 +447,7 @@ class GeminiAIClient(BaseAIClient):
         self,
         response: Any,
         *,
+        finish_reason: str | None,
         first_candidate: Any | None,
         original_error: Exception | None,
     ) -> str:
@@ -392,9 +455,10 @@ class GeminiAIClient(BaseAIClient):
 
         components: list[str] = []
 
-        finish_reason = self._normalize_finish_reason(
-            getattr(first_candidate, "finish_reason", None) if first_candidate else None
-        )
+        if not finish_reason and first_candidate:
+            finish_reason = self._normalize_finish_reason(
+                getattr(first_candidate, "finish_reason", None)
+            )
         if finish_reason:
             reason_message = self._describe_finish_reason(finish_reason)
             if reason_message:

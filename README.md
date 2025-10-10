@@ -6,6 +6,7 @@ VidInsights is a production-ready Django project that orchestrates AI-powered in
 
 - 🔐 Environment-first configuration with `django-environ` and secure production defaults
 - 🧠 Pluggable AI client service layer with Google Gemini production integration and a development mock fallback
+- 📈 Automatic Gemini token scaling and configuration controls to prevent truncated responses
 - ⚙️ Celery + Redis task queue scaffold for asynchronous analysis
 - 📊 Interactive whiteboard dashboard for wiring inputs, Gemini insights, and live chat
 - 👥 Role-based access control with dynamic assignments and secure sign-in flows
@@ -42,7 +43,9 @@ The development settings will read this file automatically. Key variables includ
 
 - `AI_PROVIDER`: Set to `auto` (default) to automatically use Gemini when an API key is present or `gemini` to force the real client.
 - `GEMINI_API_KEY`: Required when using the Gemini provider. Generate one from the [Google AI Studio](https://aistudio.google.com/) console.
-- `GEMINI_MODEL`: Optional override for the Gemini model name (`gemini-2.0-flash` by default). Set this to `gemini-2.5-flash` if you are using the Gemini 2.5 Flash release.
+- `GEMINI_MODEL`: Optional override for the Gemini model name (`gemini-2.5-flash` by default). Use this to pin a specific Gemini release, such as `gemini-2.5-flash`.
+- `GEMINI_MAX_OUTPUT_TOKENS`: Controls how much room Gemini has to complete an analysis (default `4096`). Increase this if you see truncated responses when using larger models like Gemini 2.5 Flash.
+- `GEMINI_FOLLOW_UP_MAX_OUTPUT_TOKENS`: Similar control for follow-up chat responses (default `1024`).
 
 If no API key is supplied the platform falls back to the built-in mock client for local experimentation.
 
