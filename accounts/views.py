@@ -45,3 +45,4 @@ class StyledLoginView(LoginView):
     """Login view that applies the styled authentication form."""
 
     form_class = StyledAuthenticationForm
+    template_name = "accounts/login.html"

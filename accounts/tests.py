@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from .forms import StyledAuthenticationForm
 from .models import Role
 
 
@@ -25,7 +26,8 @@ class ManageRolesViewTests(TestCase):
     def test_manage_roles_requires_login(self) -> None:
         response = self.client.get(reverse("accounts:manage_roles"))
         self.assertEqual(response.status_code, 302)
-        self.assertIn("/accounts/login/", response.url)
+        expected_url = f"{reverse('accounts:login')}?next={reverse('accounts:manage_roles')}"
+        self.assertEqual(response.url, expected_url)
 
     def test_manage_roles_requires_staff(self) -> None:
         self.client.login(username="member", password="memberpass123")
@@ -43,3 +45,14 @@ class ManageRolesViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.target_user.refresh_from_db()
         self.assertTrue(self.target_user.roles.filter(pk=self.analyst_role.pk).exists())
+
+
+class LoginViewTests(TestCase):
+    def setUp(self) -> None:
+        self.client = Client()
+
+    def test_login_page_renders_with_styled_form(self) -> None:
+        response = self.client.get(reverse("accounts:login"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "accounts/login.html")
+        self.assertIsInstance(response.context["form"], StyledAuthenticationForm)
