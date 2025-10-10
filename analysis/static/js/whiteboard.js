@@ -76,9 +76,13 @@
             this.canvas = canvasEl;
             this.connectionLayer = connectionLayerEl;
             this.toastRegion = toastEl;
+            this.stage = this.canvas.closest(".whiteboard-stage");
             this.nodes = new Map();
             this.connections = [];
             this.pendingConnection = null;
+            this.hoveredTarget = null;
+            this.connectionSequence = 0;
+            this.pointerPosition = null;
             this.csrfToken = getCsrfToken();
             this.endpoints = {
                 analyze: this.canvas.dataset.analyzeUrl,
@@ -92,6 +96,7 @@
             };
             this.historyList = document.querySelector('[data-role="history-list"]');
             this.paletteItems = new Map();
+            this.panelToggles = new Map();
             this.gridSize = 24;
         }
 
@@ -102,7 +107,21 @@
             window.requestAnimationFrame(() => this.updateConnections());
             window.addEventListener("resize", () => this.updateConnections());
             window.addEventListener("pointermove", (event) => this._handlePointerMove(event));
-            window.addEventListener("pointerup", () => this.cancelPendingConnection());
+            document.addEventListener(
+                "pointerdown",
+                (event) => this._handleGlobalPointerDown(event),
+                true,
+            );
+            window.addEventListener("keydown", (event) => {
+                if (event.key === "Escape") {
+                    this.cancelPendingConnection();
+                }
+            });
+            this.canvas.addEventListener("click", (event) => {
+                if (this.pendingConnection && event.target === this.canvas) {
+                    this.cancelPendingConnection();
+                }
+            });
 
             const palette = document.getElementById("blockPalette");
             if (palette) {
@@ -124,6 +143,71 @@
                     }
                     this.focusNode(nodeId);
                 });
+            }
+
+            this._initPanelControls();
+        }
+
+        _initPanelControls() {
+            if (!this.stage) {
+                return;
+            }
+            const toggles = document.querySelectorAll("[data-panel-toggle]");
+            toggles.forEach((button) => {
+                const panel = button.dataset.panelToggle;
+                if (!panel) {
+                    return;
+                }
+                this.panelToggles.set(panel, button);
+                button.addEventListener("click", () => {
+                    this.togglePanel(panel);
+                });
+            });
+
+            this._syncPanelToggles();
+        }
+
+        _syncPanelToggles() {
+            if (!this.stage) {
+                return;
+            }
+            this.panelToggles.forEach((button, panel) => {
+                const isOpen = this.stage.classList.contains(`panel-open--${panel}`);
+                button.setAttribute("aria-pressed", isOpen ? "true" : "false");
+                button.classList.toggle("is-active", isOpen);
+            });
+        }
+
+        togglePanel(panel) {
+            if (!this.stage) {
+                return;
+            }
+            const className = `panel-open--${panel}`;
+            const shouldOpen = !this.stage.classList.contains(className);
+            if (shouldOpen && window.matchMedia("(max-width: 991.98px)").matches) {
+                this.panelToggles.forEach((_button, key) => {
+                    if (key !== panel) {
+                        this.setPanelState(key, false);
+                    }
+                });
+            }
+            this.setPanelState(panel, shouldOpen);
+        }
+
+        setPanelState(panel, isOpen) {
+            if (!this.stage) {
+                return;
+            }
+            const className = `panel-open--${panel}`;
+            if (isOpen) {
+                this.stage.classList.add(className);
+            } else {
+                this.stage.classList.remove(className);
+            }
+            const button = this.panelToggles.get(panel);
+            if (button) {
+                button.setAttribute("aria-pressed", isOpen ? "true" : "false");
+                button.classList.toggle("is-active", isOpen);
             }
         }
 
@@ -151,6 +235,9 @@
                 return;
             }
             event.preventDefault();
+            if (this.pendingConnection) {
+                this.cancelPendingConnection();
+            }
             const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
             path.classList.add("connection-path", "is-pending");
             this.connectionLayer.appendChild(path);
@@ -159,6 +246,12 @@
                 path,
             };
             node.armOutput(true);
+            this.pointerPosition = { clientX: event.clientX, clientY: event.clientY };
+            this.hoveredTarget = null;
+            this._setTargetableNodes(true, node);
+            if (this.stage) {
+                this.stage.classList.add("is-connecting");
+            }
             this._updatePendingPath(event.clientX, event.clientY);
         }
 
@@ -166,6 +259,7 @@
             if (!this.pendingConnection) {
                 return;
             }
+            this.pointerPosition = { clientX: event.clientX, clientY: event.clientY };
             this._updatePendingPath(event.clientX, event.clientY);
         }
 
@@ -177,10 +271,71 @@
             if (!start) {
                 return;
             }
+            if (this.hoveredTarget) {
+                const hoveredPosition = this.hoveredTarget.getPortPosition("input");
+                if (hoveredPosition) {
+                    this.pendingConnection.path.setAttribute(
+                        "d",
+                        cubicPath(start.x, start.y, hoveredPosition.x, hoveredPosition.y),
+                    );
+                    return;
+                }
+            }
+            const pointerX = typeof clientX === "number" ? clientX : this.pointerPosition?.clientX;
+            const pointerY = typeof clientY === "number" ? clientY : this.pointerPosition?.clientY;
+            if (typeof pointerX !== "number" || typeof pointerY !== "number") {
+                return;
+            }
             const canvasRect = this.canvas.getBoundingClientRect();
-            const targetX = clientX - canvasRect.left;
-            const targetY = clientY - canvasRect.top;
+            const targetX = pointerX - canvasRect.left;
+            const targetY = pointerY - canvasRect.top;
             this.pendingConnection.path.setAttribute("d", cubicPath(start.x, start.y, targetX, targetY));
+        }
+
+        _setTargetableNodes(state, excludeNode = null) {
+            this.nodes.forEach((node) => {
+                if (node === excludeNode || node.isRemoved || !node.inputPort) {
+                    node.setTargetable(false);
+                    return;
+                }
+                node.setTargetable(Boolean(state));
+            });
+        }
+
+        _clearTargetableNodes() {
+            this._setTargetableNodes(false);
+        }
+
+        _handleGlobalPointerDown(event) {
+            if (!this.pendingConnection) {
+                return;
+            }
+            if (event.target.closest(".node-port")) {
+                return;
+            }
+            if (event.target.closest(".board-node")) {
+                return;
+            }
+            if (event.target.closest(".whiteboard-panel") || event.target.closest("[data-panel-toggle]")) {
+                return;
+            }
+            this.cancelPendingConnection();
+        }
+
+        setHoveredTarget(node) {
+            if (!this.pendingConnection) {
+                return;
+            }
+            this.hoveredTarget = node;
+            this._updatePendingPath(this.pointerPosition?.clientX ?? null, this.pointerPosition?.clientY ?? null);
+        }
+
+        clearHoveredTarget(node) {
+            if (this.hoveredTarget !== node) {
+                return;
+            }
+            this.hoveredTarget = null;
+            this._updatePendingPath(this.pointerPosition?.clientX ?? null, this.pointerPosition?.clientY ?? null);
         }
 
         completeConnection(targetNode) {
@@ -188,29 +343,43 @@
                 return;
             }
             const { from, path } = this.pendingConnection;
-            if (from.id === targetNode.id) {
-                this.cancelPendingConnection();
-                return;
+            const sameNode = from.id === targetNode.id;
+            from.armOutput(false);
+            this.pendingConnection = null;
+            this.hoveredTarget = null;
+            this.pointerPosition = null;
+            this._clearTargetableNodes();
+            if (this.stage) {
+                this.stage.classList.remove("is-connecting");
             }
-            if (targetNode.isRemoved || !targetNode.inputPort) {
-                from.armOutput(false);
-                this.pendingConnection = null;
+            if (sameNode || targetNode.isRemoved || !targetNode.inputPort) {
                 path.remove();
                 return;
             }
             const exists = this.connections.some(
                 (connection) => connection.from === from.id && connection.to === targetNode.id,
             );
-            from.armOutput(false);
-            this.pendingConnection = null;
             if (exists) {
                 path.remove();
+                this.showToast("Those blocks are already connected.", "info");
                 return;
             }
             path.classList.remove("is-pending");
-            this.connections.push({ from: from.id, to: targetNode.id, path });
+            const connectionId = `conn-${Date.now()}-${(this.connectionSequence += 1)}`;
+            path.dataset.connectionId = connectionId;
+            path.addEventListener("click", (event) => {
+                if (!(event.altKey || event.metaKey || event.ctrlKey)) {
+                    return;
+                }
+                event.preventDefault();
+                this.removeConnection(connectionId, true);
+            });
+            this.connections.push({ id: connectionId, from: from.id, to: targetNode.id, path });
             this.updateConnections();
-            this.showToast(`Connected ${from.getLabel()} → ${targetNode.getLabel()}`, "success");
+            this.showToast(
+                `Connected ${from.getLabel()} → ${targetNode.getLabel()} (Alt-click link to remove)`,
+                "success",
+            );
         }
 
         cancelPendingConnection() {
@@ -225,6 +394,12 @@
                 from.armOutput(false);
             }
             this.pendingConnection = null;
+            this.hoveredTarget = null;
+            this.pointerPosition = null;
+            this._clearTargetableNodes();
+            if (this.stage) {
+                this.stage.classList.remove("is-connecting");
+            }
         }
 
         updateConnections() {
@@ -244,6 +419,21 @@
                 connection.path.setAttribute("d", cubicPath(start.x, start.y, end.x, end.y));
                 return true;
             });
+        }
+
+        removeConnection(connectionId, notify = false) {
+            const index = this.connections.findIndex((connection) => connection.id === connectionId);
+            if (index === -1) {
+                return;
+            }
+            const [connection] = this.connections.splice(index, 1);
+            if (connection?.path) {
+                connection.path.remove();
+            }
+            this.updateConnections();
+            if (notify) {
+                this.showToast("Connection removed", "info");
+            }
         }
 
         send(fromId, eventName, payload) {
@@ -279,6 +469,7 @@
             node.armOutput(false);
             this.updatePaletteState(node.id, true);
             this.updateConnections();
+            this._clearTargetableNodes();
             this.showToast(`${node.getLabel()} removed from the board.`, "info");
         }
 
@@ -536,7 +727,17 @@
                 });
             }
             if (this.inputPort) {
+                this.inputPort.addEventListener("pointerenter", () => {
+                    this.board.setHoveredTarget(this);
+                });
+                this.inputPort.addEventListener("pointerleave", () => {
+                    this.board.clearHoveredTarget(this);
+                });
                 this.inputPort.addEventListener("pointerup", (event) => {
+                    event.preventDefault();
+                    this.board.completeConnection(this);
+                });
+                this.inputPort.addEventListener("click", (event) => {
                     event.preventDefault();
                     this.board.completeConnection(this);
                 });
@@ -595,6 +796,12 @@
         armOutput(state) {
             if (this.outputPort) {
                 this.outputPort.classList.toggle("is-active", Boolean(state));
+            }
+        }
+
+        setTargetable(state) {
+            if (this.inputPort) {
+                this.inputPort.classList.toggle("is-targetable", Boolean(state));
             }
         }
 
@@ -749,6 +956,9 @@
             this.chatInput = element.querySelector('[data-role="chat-input"]');
             this.history = [];
             this.context = null;
+            this.isEnabled = false;
+            this.isSending = false;
+            this.typingIndicator = null;
             if (this.chatForm) {
                 this.chatForm.addEventListener("submit", (event) => this._handleChat(event));
             }
@@ -762,7 +972,9 @@
                     objectives: payload?.objectives,
                 };
                 this.history = [];
+                this.isSending = false;
                 this.enableChat(true);
+                this.hideTypingIndicator();
                 if (this.chatWindow) {
                     this.chatWindow.innerHTML = "";
                 }
@@ -773,24 +985,31 @@
                     this.addMessage(
                         "assistant",
                         "Insights are ready. Ask a question to explore experiments or messaging tweaks.",
+                        { store: false },
                     );
                 }
             }
         }
 
         enableChat(state) {
+            this.isEnabled = state;
+            this._updateChatControls();
+        }
+
+        _updateChatControls() {
+            const shouldDisable = !this.isEnabled || this.isSending;
             if (this.chatInput) {
-                this.chatInput.disabled = !state;
+                this.chatInput.disabled = shouldDisable;
             }
             if (this.chatForm) {
                 const submit = this.chatForm.querySelector("button[type='submit']");
                 if (submit) {
-                    submit.disabled = !state;
+                    submit.disabled = shouldDisable;
                 }
             }
         }
 
-        addMessage(role, content) {
+        addMessage(role, content, { store = true } = {}) {
             if (!this.chatWindow || !content) {
                 return;
             }
@@ -810,7 +1029,35 @@
             messageEl.appendChild(bubble);
             this.chatWindow.appendChild(messageEl);
             this.chatWindow.scrollTop = this.chatWindow.scrollHeight;
-            this.history.push({ role: isUser ? "user" : "assistant", content });
+            if (store) {
+                this.history.push({ role: isUser ? "user" : "assistant", content });
+            }
+        }
+
+        showTypingIndicator() {
+            if (!this.chatWindow || this.typingIndicator) {
+                return;
+            }
+            const messageEl = document.createElement("div");
+            messageEl.className = "chat-message is-typing";
+            const author = document.createElement("span");
+            author.className = "chat-author";
+            author.textContent = "Assistant";
+            const bubble = document.createElement("div");
+            bubble.className = "chat-bubble";
+            bubble.textContent = "Thinking…";
+            messageEl.appendChild(author);
+            messageEl.appendChild(bubble);
+            this.chatWindow.appendChild(messageEl);
+            this.typingIndicator = messageEl;
+            this.chatWindow.scrollTop = this.chatWindow.scrollHeight;
+        }
+
+        hideTypingIndicator() {
+            if (this.typingIndicator) {
+                this.typingIndicator.remove();
+                this.typingIndicator = null;
+            }
         }
 
         async _handleChat(event) {
@@ -824,6 +1071,9 @@
             }
             this.chatInput.value = "";
             this.addMessage("user", message);
+            this.isSending = true;
+            this._updateChatControls();
+            this.showTypingIndicator();
             try {
                 const response = await fetch(this.board.endpoints.chat, {
                     method: "POST",
@@ -843,12 +1093,19 @@
                 if (!response.ok || !payload.ok) {
                     const errorMessage = payload.error || "Gemini could not answer right now.";
                     this.board.showToast(errorMessage, "error");
+                    this.addMessage("assistant", errorMessage, { store: false });
                     return;
                 }
+                this.hideTypingIndicator();
                 this.addMessage("assistant", payload.response);
             } catch (error) {
                 console.error("Chat request failed", error);
                 this.board.showToast("Network error while chatting with Gemini.", "error");
+                this.addMessage("assistant", "Network error while chatting with Gemini.", { store: false });
+            } finally {
+                this.isSending = false;
+                this.hideTypingIndicator();
+                this._updateChatControls();
             }
         }
     }
