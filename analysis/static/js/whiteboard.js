@@ -252,6 +252,7 @@
                 path.classList.add("is-pending");
             }
             path.setAttribute("stroke", "url(#connectionGradient)");
+            path.setAttribute("marker-start", "url(#connectionDot)");
             path.setAttribute("marker-end", "url(#connectionArrow)");
             (this.connectionGroup || this.connectionLayer).appendChild(path);
             return path;
@@ -275,9 +276,15 @@
                 this.cancelPendingConnection();
             }
             const path = this._createConnectionPath(true);
+            const ghost = document.createElementNS(SVG_NS, "circle");
+            ghost.classList.add("connection-ghost");
+            ghost.setAttribute("r", "8");
+            ghost.style.opacity = "0";
+            (this.connectionGroup || this.connectionLayer).appendChild(ghost);
             this.pendingConnection = {
                 from: node,
                 path,
+                ghost,
             };
             node.armOutput(true);
             this.pointerPosition = { clientX: event.clientX, clientY: event.clientY };
@@ -305,6 +312,7 @@
             if (!start) {
                 return;
             }
+            const ghost = this.pendingConnection.ghost;
             if (this.hoveredTarget) {
                 const hoveredPosition = this.hoveredTarget.getPortPosition("input");
                 if (hoveredPosition) {
@@ -312,18 +320,31 @@
                         "d",
                         cubicPath(start.x, start.y, hoveredPosition.x, hoveredPosition.y),
                     );
+                    if (ghost) {
+                        ghost.setAttribute("cx", hoveredPosition.x);
+                        ghost.setAttribute("cy", hoveredPosition.y);
+                        ghost.style.opacity = "1";
+                    }
                     return;
                 }
             }
             const pointerX = typeof clientX === "number" ? clientX : this.pointerPosition?.clientX;
             const pointerY = typeof clientY === "number" ? clientY : this.pointerPosition?.clientY;
             if (typeof pointerX !== "number" || typeof pointerY !== "number") {
+                if (ghost) {
+                    ghost.style.opacity = "0";
+                }
                 return;
             }
             const canvasRect = this.canvas.getBoundingClientRect();
             const targetX = pointerX - canvasRect.left;
             const targetY = pointerY - canvasRect.top;
             this.pendingConnection.path.setAttribute("d", cubicPath(start.x, start.y, targetX, targetY));
+            if (ghost) {
+                ghost.setAttribute("cx", targetX);
+                ghost.setAttribute("cy", targetY);
+                ghost.style.opacity = "1";
+            }
         }
 
         _setTargetableNodes(state, excludeNode = null) {
@@ -360,13 +381,26 @@
             if (!this.pendingConnection) {
                 return;
             }
+            if (
+                this.hoveredTarget &&
+                this.hoveredTarget !== node &&
+                typeof this.hoveredTarget.setConnectionHover === "function"
+            ) {
+                this.hoveredTarget.setConnectionHover(false);
+            }
             this.hoveredTarget = node;
+            if (this.hoveredTarget && typeof this.hoveredTarget.setConnectionHover === "function") {
+                this.hoveredTarget.setConnectionHover(true);
+            }
             this._updatePendingPath(this.pointerPosition?.clientX ?? null, this.pointerPosition?.clientY ?? null);
         }
 
         clearHoveredTarget(node) {
             if (this.hoveredTarget !== node) {
                 return;
+            }
+            if (this.hoveredTarget && typeof this.hoveredTarget.setConnectionHover === "function") {
+                this.hoveredTarget.setConnectionHover(false);
             }
             this.hoveredTarget = null;
             this._updatePendingPath(this.pointerPosition?.clientX ?? null, this.pointerPosition?.clientY ?? null);
@@ -376,15 +410,21 @@
             if (!this.pendingConnection) {
                 return;
             }
-            const { from, path } = this.pendingConnection;
+            const { from, path, ghost } = this.pendingConnection;
             const sameNode = from.id === targetNode.id;
             from.armOutput(false);
             this.pendingConnection = null;
             this.hoveredTarget = null;
             this.pointerPosition = null;
+            if (ghost) {
+                ghost.remove();
+            }
             this._clearTargetableNodes();
             if (this.stage) {
                 this.stage.classList.remove("is-connecting");
+            }
+            if (targetNode && typeof targetNode.setConnectionHover === "function") {
+                targetNode.setConnectionHover(false);
             }
             if (sameNode || targetNode.isRemoved || !targetNode.inputPort) {
                 path.remove();
@@ -433,12 +473,18 @@
             if (!this.pendingConnection) {
                 return;
             }
-            const { from, path } = this.pendingConnection;
+            const { from, path, ghost } = this.pendingConnection;
             if (path) {
                 path.remove();
             }
+            if (ghost) {
+                ghost.remove();
+            }
             if (from) {
                 from.armOutput(false);
+            }
+            if (this.hoveredTarget && typeof this.hoveredTarget.setConnectionHover === "function") {
+                this.hoveredTarget.setConnectionHover(false);
             }
             this.pendingConnection = null;
             this.hoveredTarget = null;
@@ -597,11 +643,12 @@
             };
         }
 
-        snapValue(value) {
-            if (!this.gridSize) {
+        snapValue(value, stepOverride = null) {
+            const step = typeof stepOverride === "number" && stepOverride > 0 ? stepOverride : this.gridSize;
+            if (!step) {
                 return value;
             }
-            return Math.round(value / this.gridSize) * this.gridSize;
+            return Math.round(value / step) * step;
         }
 
         setMetrics(metrics) {
@@ -781,9 +828,30 @@
             this.removable = element.dataset.removable === "true";
             this.isRemoved = false;
             this.removeButton = element.querySelector('[data-role="remove-node"]');
+            this.resizeHandle = element.querySelector('[data-role="resize-handle"]');
+            this.resizeConfig = {
+                minWidth: Number.parseFloat(element.dataset.minWidth) || 260,
+                maxWidth: Number.parseFloat(element.dataset.maxWidth) || 680,
+                minHeight: Number.parseFloat(element.dataset.minHeight) || 260,
+                maxHeight: Number.parseFloat(element.dataset.maxHeight) || 720,
+            };
+            this.defaultSize = {
+                width: Number.parseFloat(element.dataset.defaultWidth) || null,
+                height: Number.parseFloat(element.dataset.defaultHeight) || null,
+            };
+            this._resizeState = null;
+            if (Number.isFinite(this.defaultSize.width)) {
+                this.element.style.setProperty("--node-width", `${this.defaultSize.width}px`);
+            }
+            if (Number.isFinite(this.defaultSize.height)) {
+                this.element.style.setProperty("--node-height", `${this.defaultSize.height}px`);
+                this.element.classList.add("has-height");
+            }
             this._initDragging();
             this._initPorts();
             this._initRemoval();
+            this._initResize();
+            this._syncHeightClass();
         }
 
         getLabel() {
@@ -877,11 +945,143 @@
             });
         }
 
+        _initResize() {
+            if (!this.resizeHandle) {
+                return;
+            }
+            this.resizeHandle.addEventListener("pointerdown", (event) => {
+                if (event.button && event.button !== 0) {
+                    return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                const { width, height } = this.getSize();
+                const axis = event.shiftKey ? "width" : event.altKey ? "height" : "both";
+                this.resizeHandle.setPointerCapture(event.pointerId);
+                this.element.classList.add("is-resizing");
+                this._resizeState = {
+                    pointerId: event.pointerId,
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    baseWidth: width,
+                    baseHeight: height,
+                    axis,
+                };
+            });
+            this.resizeHandle.addEventListener("pointermove", (event) => {
+                if (!this._resizeState || event.pointerId !== this._resizeState.pointerId) {
+                    return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                const dx = event.clientX - this._resizeState.startX;
+                const dy = event.clientY - this._resizeState.startY;
+                const axis = this._resizeState.axis;
+                const width = axis === "height" ? null : this._resizeState.baseWidth + dx;
+                const height = axis === "width" ? null : this._resizeState.baseHeight + dy;
+                this.setSize(width, height);
+                this.board.updateConnections();
+            });
+            const finishResize = () => {
+                if (!this._resizeState) {
+                    return;
+                }
+                this.element.classList.remove("is-resizing");
+                this._resizeState = null;
+                this._syncHeightClass();
+                this.board.updateConnections();
+            };
+            this.resizeHandle.addEventListener("pointerup", (event) => {
+                if (!this._resizeState || event.pointerId !== this._resizeState.pointerId) {
+                    return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                this.resizeHandle.releasePointerCapture(event.pointerId);
+                finishResize();
+            });
+            this.resizeHandle.addEventListener("lostpointercapture", finishResize);
+            this.resizeHandle.addEventListener("dblclick", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                this.resetSize();
+            });
+        }
+
         getPosition() {
             const style = this.element.style;
             const x = parseFloat(style.getPropertyValue("--node-x") || "0");
             const y = parseFloat(style.getPropertyValue("--node-y") || "0");
             return { x, y };
+        }
+
+        getSize() {
+            const rect = this.element.getBoundingClientRect();
+            return {
+                width: rect.width,
+                height: rect.height,
+            };
+        }
+
+        setSize(width, height) {
+            const config = this.resizeConfig || {};
+            const dimensions = this.board.getCanvasDimensions();
+            const position = this.getPosition();
+            const snapStep = Math.max(Math.round(this.board.gridSize / 2), 12);
+            if (typeof width === "number" && Number.isFinite(width)) {
+                const clampedWidth = Math.max(
+                    config.minWidth || 220,
+                    Math.min(width, config.maxWidth || 720),
+                );
+                const availableWidth = dimensions.width - position.x;
+                let nextWidth = clampedWidth;
+                if (Number.isFinite(availableWidth) && availableWidth > 0) {
+                    nextWidth = Math.min(nextWidth, availableWidth);
+                }
+                const snappedWidth = this.board.snapValue(nextWidth, snapStep);
+                this.element.style.setProperty("--node-width", `${snappedWidth}px`);
+            }
+            if (typeof height === "number" && Number.isFinite(height)) {
+                const clampedHeight = Math.max(
+                    config.minHeight || 220,
+                    Math.min(height, config.maxHeight || 720),
+                );
+                const availableHeight = dimensions.height - position.y;
+                let nextHeight = clampedHeight;
+                if (Number.isFinite(availableHeight) && availableHeight > 0) {
+                    nextHeight = Math.min(nextHeight, availableHeight);
+                }
+                const snappedHeight = this.board.snapValue(nextHeight, snapStep);
+                this.element.style.setProperty("--node-height", `${snappedHeight}px`);
+                this.element.classList.add("has-height");
+            }
+            this._syncHeightClass();
+        }
+
+        resetSize() {
+            if (Number.isFinite(this.defaultSize.width)) {
+                this.element.style.setProperty("--node-width", `${this.defaultSize.width}px`);
+            } else {
+                this.element.style.removeProperty("--node-width");
+            }
+            if (Number.isFinite(this.defaultSize.height)) {
+                this.element.style.setProperty("--node-height", `${this.defaultSize.height}px`);
+                this.element.classList.add("has-height");
+            } else {
+                this.element.style.removeProperty("--node-height");
+                this.element.classList.remove("has-height");
+            }
+            this._syncHeightClass();
+            this.board.updateConnections();
+        }
+
+        _syncHeightClass() {
+            const explicitHeight = this.element.style.getPropertyValue("--node-height");
+            if (explicitHeight) {
+                this.element.classList.add("has-height");
+            } else if (!Number.isFinite(this.defaultSize.height)) {
+                this.element.classList.remove("has-height");
+            }
         }
 
         setPosition(x, y) {
@@ -921,6 +1121,7 @@
             if (this.inputPort) {
                 this.inputPort.classList.toggle("is-targetable", Boolean(state));
             }
+            this.element.classList.toggle("is-targetable", Boolean(state));
         }
 
         setPortLinked(portType, state) {
@@ -928,6 +1129,13 @@
             if (port) {
                 port.classList.toggle("is-linked", Boolean(state));
             }
+        }
+
+        setConnectionHover(state) {
+            if (this.inputPort) {
+                this.inputPort.classList.toggle("is-hovered", Boolean(state));
+            }
+            this.element.classList.toggle("is-hovered", Boolean(state));
         }
 
         highlight() {

@@ -557,6 +557,13 @@ textarea {
     pointer-events: all;
 }
 
+.connection-ghost {
+    fill: rgba(59, 130, 246, 0.28);
+    stroke: rgba(59, 130, 246, 0.8);
+    stroke-width: 2px;
+    filter: drop-shadow(0 6px 14px rgba(59, 130, 246, 0.25));
+}
+
 .connection-path.is-pending {
     stroke: rgba(37, 99, 235, 0.35);
     stroke-dasharray: 6 6;
@@ -584,8 +591,11 @@ textarea {
 
 .board-node {
     position: absolute;
-    min-width: 240px;
-    max-width: 340px;
+    width: var(--node-width, 320px);
+    min-width: 220px;
+    max-width: 640px;
+    min-height: var(--node-min-height, auto);
+    height: var(--node-height, auto);
     background: rgba(255, 255, 255, 0.94);
     border: 1px solid rgba(148, 163, 184, 0.32);
     border-radius: 1.35rem;
@@ -595,6 +605,12 @@ textarea {
     transform: translate(var(--node-x, 0px), var(--node-y, 0px));
     transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
     touch-action: none;
+    display: flex;
+    flex-direction: column;
+}
+
+.board-node.has-height {
+    overflow: hidden;
 }
 
 .board-node[hidden],
@@ -610,6 +626,22 @@ textarea {
 .board-node.is-highlighted {
     border-color: rgba(37, 99, 235, 0.55);
     box-shadow: 0 28px 52px rgba(37, 99, 235, 0.22);
+}
+
+.board-node.is-targetable {
+    border-color: rgba(6, 182, 212, 0.45);
+    box-shadow: 0 26px 46px rgba(6, 182, 212, 0.22);
+}
+
+.board-node.is-hovered {
+    border-color: rgba(6, 182, 212, 0.75);
+    box-shadow: 0 30px 58px rgba(6, 182, 212, 0.28);
+}
+
+.board-node.is-resizing {
+    border-color: rgba(37, 99, 235, 0.6);
+    box-shadow: 0 30px 60px rgba(37, 99, 235, 0.25);
+    cursor: nwse-resize;
 }
 
 .node-header {
@@ -640,6 +672,22 @@ textarea {
 .node-body {
     display: grid;
     gap: 0.9rem;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.board-node.has-height .node-body {
+    overflow: auto;
+    padding-right: 0.4rem;
+}
+
+.board-node[data-node-type="chat"].has-height .node-body {
+    grid-template-rows: 1fr auto;
+}
+
+.board-node[data-node-type="chat"].has-height .chat-window {
+    max-height: none;
+    height: 100%;
 }
 
 .board-node[data-node-type="insights"] .node-body {
@@ -653,6 +701,10 @@ textarea {
     overflow-y: auto;
     padding-right: 0.25rem;
     scrollbar-width: thin;
+}
+
+.board-node.has-height[data-node-type="insights"] [data-role="insight-content"] {
+    max-height: unset;
 }
 
 .board-node[data-node-type="insights"] [data-role="insight-content"]::-webkit-scrollbar {
@@ -669,6 +721,10 @@ textarea {
     overflow-y: auto;
     padding-right: 0.25rem;
     scrollbar-width: thin;
+}
+
+.board-node.has-height[data-node-type="insights"] .node-list {
+    max-height: unset;
 }
 
 .board-node[data-node-type="insights"] .node-list::-webkit-scrollbar {
@@ -754,6 +810,53 @@ textarea {
     transform: scale(0.95);
 }
 
+.node-resize-handle {
+    position: absolute;
+    bottom: 10px;
+    right: 12px;
+    width: 22px;
+    height: 22px;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(37, 99, 235, 0.3);
+    background: rgba(37, 99, 235, 0.1);
+    display: inline-flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: 3px;
+    cursor: nwse-resize;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+    touch-action: none;
+    user-select: none;
+}
+
+.node-resize-handle::before,
+.node-resize-handle::after {
+    content: "";
+    display: block;
+    width: 8px;
+    height: 2px;
+    background: rgba(37, 99, 235, 0.7);
+    border-radius: 999px;
+}
+
+.node-resize-handle::before {
+    transform: rotate(45deg) translate(3px, 3px);
+    opacity: 0.8;
+}
+
+.node-resize-handle::after {
+    transform: rotate(45deg);
+    opacity: 0.5;
+}
+
+.node-resize-handle:hover,
+.node-resize-handle:focus-visible,
+.board-node.is-resizing .node-resize-handle {
+    background: rgba(37, 99, 235, 0.18);
+    border-color: rgba(37, 99, 235, 0.45);
+    transform: scale(1.03);
+}
+
 .node-port {
     position: absolute;
     width: 22px;
@@ -790,6 +893,11 @@ textarea {
 .node-port.is-targetable {
     background: rgba(6, 182, 212, 0.9);
     box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.2);
+}
+
+.node-port.is-hovered {
+    background: rgba(6, 182, 212, 1);
+    box-shadow: 0 0 0 6px rgba(6, 182, 212, 0.25);
 }
 
 .node-port.is-active {

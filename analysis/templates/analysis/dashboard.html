@@ -75,6 +75,9 @@
                         <stop offset="0%" stop-color="rgba(59, 130, 246, 0.9)" />
                         <stop offset="100%" stop-color="rgba(14, 165, 233, 0.85)" />
                     </linearGradient>
+                    <marker id="connectionDot" viewBox="0 0 12 12" refX="6" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="strokeWidth">
+                        <circle cx="6" cy="6" r="4" fill="rgba(59, 130, 246, 0.85)" />
+                    </marker>
                     <marker id="connectionArrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="strokeWidth">
                         <path d="M0,0 L12,6 L0,12 z" fill="rgba(37, 99, 235, 0.7)" />
                     </marker>
@@ -83,7 +86,7 @@
                 <g class="connection-labels"></g>
             </svg>
             <div class="whiteboard-canvas" id="whiteboardCanvas" data-analyze-url="{% url 'analysis:api_analyze' %}" data-chat-url="{% url 'analysis:api_chat' %}">
-                <div class="board-node" data-node-id="video-source" data-node-type="video" data-removable="true" style="--node-x: 64px; --node-y: 180px;">
+                <div class="board-node" data-node-id="video-source" data-node-type="video" data-removable="true" data-min-width="320" data-max-width="680" data-min-height="320" data-max-height="760" data-default-width="380" style="--node-x: 64px; --node-y: 180px; --node-width: 380px;">
                     <span class="node-port" data-port="input"></span>
                     <span class="node-port" data-port="output"></span>
                     <div class="node-header">
@@ -132,9 +135,10 @@
                             </div>
                         </form>
                     </div>
+                    <span class="node-resize-handle" data-role="resize-handle" aria-hidden="true"></span>
                 </div>
 
-                <div class="board-node" data-node-id="gemini-insights" data-node-type="insights" data-removable="true" style="--node-x: 520px; --node-y: 148px;">
+                <div class="board-node" data-node-id="gemini-insights" data-node-type="insights" data-removable="true" data-min-width="320" data-max-width="680" data-min-height="280" data-max-height="720" data-default-width="360" style="--node-x: 520px; --node-y: 148px; --node-width: 360px;">
                     <span class="node-port" data-port="input"></span>
                     <span class="node-port" data-port="output"></span>
                     <div class="node-header">
@@ -163,9 +167,10 @@
                             <div class="mt-2 small text-muted" data-role="raw-response"></div>
                         </div>
                     </div>
+                    <span class="node-resize-handle" data-role="resize-handle" aria-hidden="true"></span>
                 </div>
 
-                <div class="board-node" data-node-id="conversation-hub" data-node-type="chat" data-removable="true" style="--node-x: 520px; --node-y: 380px;">
+                <div class="board-node has-height" data-node-id="conversation-hub" data-node-type="chat" data-removable="true" data-min-width="300" data-max-width="660" data-min-height="280" data-max-height="720" data-default-width="340" data-default-height="360" style="--node-x: 520px; --node-y: 380px; --node-width: 340px; --node-height: 360px;">
                     <span class="node-port" data-port="input"></span>
                     <span class="node-port" data-port="output"></span>
                     <div class="node-header">
@@ -190,6 +195,7 @@
                             <button type="submit" class="btn btn-primary btn-sm" disabled>Send</button>
                         </form>
                     </div>
+                    <span class="node-resize-handle" data-role="resize-handle" aria-hidden="true"></span>
                 </div>
             </div>
         </section>
