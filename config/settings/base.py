@@ -37,6 +37,7 @@ GEMINI_MODEL = env("GEMINI_MODEL")
 
 # Application definition
 INSTALLED_APPS = [
+    "accounts",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -102,6 +103,10 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+AUTH_USER_MODEL = "accounts.User"
+LOGIN_REDIRECT_URL = "analysis:dashboard"
+LOGOUT_REDIRECT_URL = "login"
+LOGIN_URL = "login"
 
 # Logging configuration suitable for production
 LOGGING = {

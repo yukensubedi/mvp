@@ -10,6 +10,8 @@ from django.db.models import Avg, Count
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
+from accounts.decorators import role_required
+
 from .forms import VideoAnalysisForm
 from .models import VideoAnalysisLog
 from .services.factory import get_ai_client
@@ -31,6 +33,7 @@ async def _run_analysis(form: VideoAnalysisForm) -> dict[str, object]:
     }
 
 
+@role_required("analyst")
 def dashboard(request: HttpRequest) -> HttpResponse:
     """Render the main dashboard for submitting videos to the AI analysis pipeline."""
 

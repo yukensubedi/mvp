@@ -8,6 +8,7 @@ VidInsights is a production-ready Django project that orchestrates AI-powered in
 - 🧠 Pluggable AI client service layer with Google Gemini production integration and a development mock fallback
 - ⚙️ Celery + Redis task queue scaffold for asynchronous analysis
 - 📊 Dashboard with submission form, recent analysis history, and structured insights
+- 👥 Role-based access control with dynamic assignments and secure sign-in flows
 - 🧪 pytest + Django test suite scaffolding
 - 🐳 Docker-ready with Gunicorn entrypoint for production servers
 
@@ -61,7 +62,17 @@ Alternatively, point the `REDIS_URL` variable in `.env` at an existing Redis ser
 python manage.py migrate --settings=config.settings.dev
 ```
 
-### 5. Start the Django development server
+### 5. Create an administrator account
+
+Create your first user so you can access the dashboard and manage roles:
+
+```bash
+python manage.py createsuperuser --settings=config.settings.dev
+```
+
+After signing in, visit `/accounts/roles/` to dynamically assign roles (e.g., Analyst, Viewer) to yourself and teammates.
+
+### 6. Start the Django development server
 
 ```bash
 python manage.py runserver --settings=config.settings.dev
@@ -69,7 +80,7 @@ python manage.py runserver --settings=config.settings.dev
 
 Visit <http://localhost:8000> to access the dashboard.
 
-### 6. Start the Celery worker
+### 7. Start the Celery worker
 
 Open a second terminal (with the same virtual environment activated) and run:
 
@@ -90,6 +101,12 @@ make worker
 ```bash
 pytest
 ```
+
+## Role-based access control
+
+- Roles are managed under **Accounts → Role Assignment** (`/accounts/roles/`) and can be updated without redeploying the app.
+- The platform seeds three default roles: **Administrator**, **Analyst**, and **Viewer**. Administrators can manage accounts, analysts can run new AI evaluations, and viewers have read-only dashboards (customize these to fit your team).
+- Only users with the `Analyst` role—or superusers—can execute new video analyses. Assign roles via the management screen or the Django admin (`/admin/`).
 
 ## Deployment
 
