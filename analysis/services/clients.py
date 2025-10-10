@@ -134,34 +134,18 @@ class GeminiAIClient(BaseAIClient):
         )
 
     def _parse_response(self, response: Any) -> AnalysisResult:
-        value_error: Exception | None = None
-        content: str | None = None
-
-        if hasattr(response, "text"):
-            try:
-                content = response.text
-            except ValueError as exc:  # Gemini raises when no parts are returned.
-                value_error = exc
-
-        candidates = getattr(response, "candidates", []) or []
-        first_candidate = candidates[0] if candidates else None
-
-        if not content and first_candidate:
-            candidate_content = getattr(first_candidate, "content", None)
-            parts = getattr(candidate_content, "parts", []) if candidate_content else []
-            for part in parts:
-                part_text = getattr(part, "text", None)
-                if part_text:
-                    content = part_text
-                    break
+        content = getattr(response, "text", None)
+        if not content:
+            candidates = getattr(response, "candidates", [])
+            if candidates:
+                first_candidate = candidates[0]
+                candidate_content = getattr(first_candidate, "content", None)
+                parts = getattr(candidate_content, "parts", []) if candidate_content else []
+                if parts:
+                    content = getattr(parts[0], "text", None)
 
         if not content:
-            message = self._format_empty_response_message(
-                response,
-                first_candidate=first_candidate,
-                original_error=value_error,
-            )
-            raise AnalysisError(message)
+            raise AnalysisError("Gemini response was empty.")
 
         content = content.strip()
         if content.startswith("```"):
@@ -192,101 +176,3 @@ class GeminiAIClient(BaseAIClient):
             recommendations=recommendations,
             confidence=confidence,
         )
-
-    def _format_empty_response_message(
-        self,
-        response: Any,
-        *,
-        first_candidate: Any | None,
-        original_error: Exception | None,
-    ) -> str:
-        """Craft a helpful error message when Gemini returns no textual content."""
-
-        components: list[str] = []
-
-        finish_reason = self._normalize_finish_reason(
-            getattr(first_candidate, "finish_reason", None) if first_candidate else None
-        )
-        if finish_reason:
-            reason_message = self._describe_finish_reason(finish_reason)
-            if reason_message:
-                components.append(reason_message)
-
-        prompt_feedback = getattr(response, "prompt_feedback", None)
-        block_reason = self._normalize_finish_reason(
-            getattr(prompt_feedback, "block_reason", None) if prompt_feedback else None
-        )
-        if block_reason:
-            components.append(
-                f"Block reason: {self._humanize_label(block_reason)}."
-            )
-
-        if prompt_feedback:
-            safety_ratings = getattr(prompt_feedback, "safety_ratings", None) or []
-            blocked_categories: list[str] = []
-            for rating in safety_ratings:
-                if getattr(rating, "blocked", False):
-                    category = getattr(rating, "category", None)
-                    if category:
-                        normalized = self._normalize_finish_reason(category)
-                        blocked_categories.append(self._humanize_label(normalized or str(category)))
-            if blocked_categories:
-                components.append(
-                    "Flagged categories: " + ", ".join(sorted(set(blocked_categories))) + "."
-                )
-
-        if not components and original_error:
-            components.append(str(original_error))
-
-        if not components:
-            components.append("Gemini response was empty.")
-
-        return " ".join(components)
-
-    @staticmethod
-    def _normalize_finish_reason(value: Any) -> str | None:
-        """Normalise finish or block reason values to a comparable string."""
-
-        if value is None:
-            return None
-        if hasattr(value, "name"):
-            value = getattr(value, "name")
-        if isinstance(value, int):
-            mapping = {
-                0: "FINISH_REASON_UNSPECIFIED",
-                1: "STOP",
-                2: "SAFETY",
-                3: "MAX_TOKENS",
-                4: "RECITATION",
-                5: "OTHER",
-            }
-            return mapping.get(value, str(value))
-        return str(value)
-
-    def _describe_finish_reason(self, finish_reason: str) -> str | None:
-        """Return a human-friendly message for a Gemini finish reason."""
-
-        normalized = finish_reason.upper()
-        if normalized in {"SAFETY", "BLOCK_REASON_SAFETY"}:
-            return (
-                "Gemini blocked the request because the content triggered its safety filters. "
-                "Review the objectives or video details and try again."
-            )
-        if normalized in {"MAX_TOKENS"}:
-            return (
-                "Gemini reached its maximum response length before completing the analysis. "
-                "Try shortening the input objectives and resubmit."
-            )
-        if normalized in {"STOP", "FINISH_REASON_UNSPECIFIED"}:
-            return None
-        return f"Gemini was unable to complete the request (finish reason: {self._humanize_label(finish_reason)})."
-
-    @staticmethod
-    def _humanize_label(label: str) -> str:
-        """Convert underscore-separated labels to a human readable form."""
-
-        if not label:
-            return ""
-        words = str(label).replace("-", "_").split("_")
-        cleaned = " ".join(word for word in words if word)
-        return cleaned.capitalize()
