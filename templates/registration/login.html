@@ -22,14 +22,14 @@
                     {% endif %}
                     <div>
                         <label class="form-label" for="id_username">Email or username</label>
-                        {{ form.username.as_widget(attrs={'class': 'form-control', 'placeholder': 'you@example.com'}) }}
+                        {{ form.username }}
                         {% for error in form.username.errors %}
                             <div class="invalid-feedback d-block">{{ error }}</div>
                         {% endfor %}
                     </div>
                     <div>
                         <label class="form-label" for="id_password">Password</label>
-                        {{ form.password.as_widget(attrs={'class': 'form-control', 'placeholder': '••••••••'}) }}
+                        {{ form.password }}
                         {% for error in form.password.errors %}
                             <div class="invalid-feedback d-block">{{ error }}</div>
                         {% endfor %}

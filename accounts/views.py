@@ -4,10 +4,11 @@ from __future__ import annotations
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import LoginView
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect, render
 
-from .forms import RoleAssignmentForm
+from .forms import RoleAssignmentForm, StyledAuthenticationForm
 
 User = get_user_model()
 
@@ -38,3 +39,9 @@ def manage_roles(request):
             "assignments": assignments,
         },
     )
+
+
+class StyledLoginView(LoginView):
+    """Login view that applies the styled authentication form."""
+
+    form_class = StyledAuthenticationForm

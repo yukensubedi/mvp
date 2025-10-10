@@ -1,6 +1,7 @@
-"""Forms for managing user roles."""
+"""Forms for authentication and managing user roles."""
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import AuthenticationForm
 
 from .models import Role
 
@@ -33,3 +34,24 @@ class RoleAssignmentForm(forms.Form):
         roles = self.cleaned_data["roles"]
         user.roles.set(roles)
         return user
+
+
+class StyledAuthenticationForm(AuthenticationForm):
+    """Authentication form with modern styling helpers for templates."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["username"].widget.attrs.update(
+            {
+                "class": "form-control",
+                "placeholder": "you@example.com",
+                "autocomplete": "username",
+            }
+        )
+        self.fields["password"].widget.attrs.update(
+            {
+                "class": "form-control",
+                "placeholder": "••••••••",
+                "autocomplete": "current-password",
+            }
+        )
