@@ -4,14 +4,14 @@
 {% block title %}Video Analysis Dashboard{% endblock %}
 
 {% block content %}
-<div class="hero-banner mb-5 position-relative overflow-hidden text-white">
-    <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-4">
-        <div class="flex-grow-1">
-            <span class="badge-soft mb-3">Realtime insights</span>
-            <h1 class="mb-3">Ship high-performing videos with AI copilots.</h1>
-            <p class="mb-0">Drop in a link from YouTube, TikTok, or Instagram and receive data-backed highlights, next-step experiments, and confidence scoring in seconds.</p>
-        </div>
-        <div class="row g-3 flex-grow-1 flex-lg-grow-0 w-100 w-lg-auto" style="max-width: 460px;">
+<div class="row align-items-center gy-4 mb-5">
+    <div class="col-lg-7">
+        <span class="badge-soft mb-3">Realtime insights</span>
+        <h1 class="display-5 mb-3">Sharper creative decisions for every short-form video.</h1>
+        <p class="lead mb-0">Paste a link from YouTube, TikTok, or Instagram and get instant highlights, clear next steps, and confidence scoring without the noise.</p>
+    </div>
+    <div class="col-lg-5">
+        <div class="row g-3 stats-grid">
             <div class="col-12 col-sm-4">
                 <div class="stat-card h-100">
                     <h6>Total Analyses</h6>
@@ -39,11 +39,11 @@
 
 <div class="row g-4">
     <div class="col-lg-5">
-        <div class="card glass-card h-100">
+        <div class="card h-100">
             <div class="card-header">
                 <div class="d-flex align-items-center justify-content-between">
                     <h5 class="mb-0">Analyze a Video</h5>
-                    <span class="text-white-50 small">Powered by {{ provider_label }}</span>
+                    <span class="text-muted small">Powered by {{ provider_label }}</span>
                 </div>
             </div>
             <div class="card-body">
@@ -54,7 +54,7 @@
                             <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
                             {{ field }}
                             {% if field.help_text %}
-                                <div class="form-text text-white-50">{{ field.help_text }}</div>
+                                <div class="form-text text-muted">{{ field.help_text }}</div>
                             {% endif %}
                             {% for error in field.errors %}
                                 <div class="invalid-feedback d-block">{{ error }}</div>
@@ -73,19 +73,19 @@
             </div>
         </div>
         {% if recent_logs %}
-            <div class="card glass-card mt-4">
+            <div class="card mt-4">
                 <div class="card-header">
-                    <h6 class="mb-0 text-white-50 text-uppercase small">Recent analyses</h6>
+                    <h6 class="mb-0 text-uppercase small text-muted">Recent analyses</h6>
                 </div>
                 <div class="list-group list-group-flush">
                     {% for log in recent_logs %}
                         <div class="list-group-item">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <small class="text-white-50">{{ log.created_at|naturaltime }}</small>
+                                <small class="text-muted">{{ log.created_at|naturaltime }}</small>
                                 <span class="badge-soft">{{ log.get_platform_display }}</span>
                             </div>
                             <div class="text-truncate small mb-1">{{ log.url }}</div>
-                            <div class="text-white-50 small">Confidence: {{ log.confidence|floatformat:2 }}</div>
+                            <div class="text-muted small">Confidence: {{ log.confidence|floatformat:2 }}</div>
                         </div>
                     {% endfor %}
                 </div>
@@ -93,7 +93,7 @@
         {% endif %}
     </div>
     <div class="col-lg-7">
-        <div class="card glass-card h-100">
+        <div class="card h-100">
             <div class="card-header">
                 <h5 class="mb-0">Insights</h5>
             </div>
@@ -102,7 +102,7 @@
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
                         <div class="d-flex align-items-center gap-2">
                             <span class="badge-soft">{{ result.platform|default:""|capfirst }}</span>
-                            <span class="text-white-50 small">Confidence score</span>
+                            <span class="text-muted small">Confidence score</span>
                         </div>
                         <div class="display-6 fw-semibold mb-0">
                             {% if result.confidence is not None %}
@@ -114,15 +114,15 @@
                     </div>
                     {% if result.raw_response %}
                         <div class="mb-4">
-                            <h6 class="text-uppercase text-white-50 small mb-3">Provider response</h6>
-                            <div class="raw-response bg-dark bg-opacity-25 border border-white border-opacity-10 rounded-3 p-3 text-white-50">
-                                {{ result.raw_response|linebreaksbr }}
+                            <h6 class="text-uppercase text-muted small mb-3">Provider response</h6>
+                            <div class="raw-response">
+                                {{ result.raw_response }}
                             </div>
                         </div>
                     {% endif %}
                     {% if result.highlights %}
                         <div class="mb-4">
-                            <h6 class="text-uppercase text-white-50 small mb-3">Highlights</h6>
+                            <h6 class="text-uppercase text-muted small mb-3">Highlights</h6>
                             <ul class="list-unstyled insight-list mb-0">
                                 {% for highlight in result.highlights %}
                                     <li>{{ highlight }}</li>
@@ -132,7 +132,7 @@
                     {% endif %}
                     {% if result.recommendations %}
                         <div>
-                            <h6 class="text-uppercase text-white-50 small mb-3">Next experiments</h6>
+                            <h6 class="text-uppercase text-muted small mb-3">Next experiments</h6>
                             <ul class="list-unstyled insight-list mb-0">
                                 {% for recommendation in result.recommendations %}
                                     <li>{{ recommendation }}</li>
@@ -141,8 +141,8 @@
                         </div>
                     {% endif %}
                 {% else %}
-                    <div class="empty-state text-center text-white-50 p-5">
-                        <p class="lead mb-2 text-white">You're one link away from actionable insights.</p>
+                    <div class="empty-state text-center text-muted p-5">
+                        <p class="lead mb-2 text-dark">You're one link away from actionable insights.</p>
                         <p class="mb-0">Paste a video URL to receive highlights, experiments to run, and a confidence score within seconds.</p>
                     </div>
                 {% endif %}

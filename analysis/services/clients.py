@@ -4,6 +4,7 @@ from __future__ import annotations
 import abc
 import asyncio
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -131,19 +132,21 @@ class GeminiAIClient(BaseAIClient):
         objectives_text = objectives.strip() or "Grow overall engagement and conversions."
         platform_name = platform.capitalize()
         return (
-            "Analyze the following short-form marketing video and craft insights that a creator "
-            "can act on immediately.\n"
+            "You are assisting a marketing team that needs quick, high-signal feedback for a "
+            "short-form video. Keep your response focused and skimmable.\n"
             f"Platform: {platform_name}\n"
             f"Video URL: {url}\n"
             f"Primary objectives: {objectives_text}\n\n"
-            "Respond strictly as a JSON object with keys `highlights`, `recommendations`, and "
-            "`confidence`. \n"
-            "- `highlights` should be an array of the two most compelling strengths of the video.\n"
-            "- `recommendations` should be an array of three concise experiments or changes that "
-            "could improve performance.\n"
-            "- `confidence` should be a float between 0 and 1 representing how confident you are "
-            "in the assessment.\n"
-            "Do not include code fences or any additional commentary."
+            "Return plain text using the following structure and nothing else:\n"
+            "Highlights:\n"
+            "- Two short bullets capturing what works well.\n"
+            "Improvements:\n"
+            "- Three short bullets that call out the most valuable changes.\n"
+            "Quick wins:\n"
+            "- Two bullets focused on fast experiments or tweaks.\n"
+            "Confidence: 0.xx (a float between 0 and 1).\n"
+            "Avoid marketing speak, keep bullets under 15 words, and do not wrap the output in "
+            "markdown code blocks."
         )
 
     def _parse_response(self, response: Any) -> AnalysisResult:
@@ -164,9 +167,109 @@ class GeminiAIClient(BaseAIClient):
         if content.startswith("```"):
             content = content.strip("`\n ")
 
+        structured = self._extract_structured_response(content)
+
         return AnalysisResult(
-            highlights=[],
-            recommendations=[],
-            confidence=None,
+            highlights=structured["highlights"],
+            recommendations=structured["recommendations"],
+            confidence=structured["confidence"],
             raw_response=content,
         )
+
+    def _format_empty_response_message(
+        self,
+        response: Any,
+        *,
+        first_candidate: Any | None,
+        original_error: Exception | None,
+    ) -> str:
+        """Craft a helpful error message when Gemini returns no textual content."""
+
+        components: list[str] = []
+
+        finish_reason = self._normalize_finish_reason(
+            getattr(first_candidate, "finish_reason", None) if first_candidate else None
+        )
+        if finish_reason:
+            reason_message = self._describe_finish_reason(finish_reason)
+            if reason_message:
+                components.append(reason_message)
+
+        prompt_feedback = getattr(response, "prompt_feedback", None)
+        block_reason = self._normalize_finish_reason(
+            getattr(prompt_feedback, "block_reason", None) if prompt_feedback else None
+        )
+        if block_reason:
+            components.append(
+                f"Block reason: {self._humanize_label(block_reason)}."
+            )
+
+        if prompt_feedback:
+            safety_ratings = getattr(prompt_feedback, "safety_ratings", None) or []
+            blocked_categories: list[str] = []
+            for rating in safety_ratings:
+                if getattr(rating, "blocked", False):
+                    category = getattr(rating, "category", None)
+                    if category:
+                        normalized = self._normalize_finish_reason(category)
+                        blocked_categories.append(self._humanize_label(normalized or str(category)))
+            if blocked_categories:
+                components.append(
+                    "Flagged categories: " + ", ".join(sorted(set(blocked_categories))) + "."
+                )
+
+        if not components and original_error:
+            components.append(str(original_error))
+
+        if not components:
+            components.append("Gemini response was empty.")
+
+        return " ".join(components)
+
+    @staticmethod
+    def _normalize_finish_reason(value: Any) -> str | None:
+        """Normalise finish or block reason values to a comparable string."""
+
+        if value is None:
+            return None
+        if hasattr(value, "name"):
+            value = getattr(value, "name")
+        if isinstance(value, int):
+            mapping = {
+                0: "FINISH_REASON_UNSPECIFIED",
+                1: "STOP",
+                2: "SAFETY",
+                3: "MAX_TOKENS",
+                4: "RECITATION",
+                5: "OTHER",
+            }
+            return mapping.get(value, str(value))
+        return str(value)
+
+    def _describe_finish_reason(self, finish_reason: str) -> str | None:
+        """Return a human-friendly message for a Gemini finish reason."""
+
+        normalized = finish_reason.upper()
+        if normalized in {"SAFETY", "BLOCK_REASON_SAFETY"}:
+            return (
+                "Gemini blocked the request because the content triggered its safety filters. "
+                "Review the objectives or video details and try again."
+            )
+        if normalized in {"MAX_TOKENS"}:
+            return (
+                "Gemini reached its maximum response length before completing the analysis. "
+                "Try shortening the input objectives and resubmit."
+            )
+        if normalized in {"STOP", "FINISH_REASON_UNSPECIFIED"}:
+            return None
+        return f"Gemini was unable to complete the request (finish reason: {self._humanize_label(finish_reason)})."
+
+    @staticmethod
+    def _humanize_label(label: str) -> str:
+        """Convert underscore-separated labels to a human readable form."""
+
+        if not label:
+            return ""
+        words = str(label).replace("-", "_").split("_")
+        cleaned = " ".join(word for word in words if word)
+        return cleaned.capitalize()
