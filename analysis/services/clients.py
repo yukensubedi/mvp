@@ -73,7 +73,7 @@ class MockAIClient(BaseAIClient):
 class GeminiAIClient(BaseAIClient):
     """Client that calls Google's Gemini models for production analysis."""
 
-    default_model: str = "gemini-1.5-flash"
+    default_model: str = "gemini-2.5-flash"
 
     def __init__(self, api_key: str | None, *, model_name: str | None = None) -> None:
         if genai is None:
