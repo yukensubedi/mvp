@@ -91,6 +91,8 @@
                 platformCount: document.querySelector('[data-role="metric-platform-count"]'),
             };
             this.historyList = document.querySelector('[data-role="history-list"]');
+            this.paletteItems = new Map();
+            this.gridSize = 24;
         }
 
         init() {
@@ -104,12 +106,23 @@
 
             const palette = document.getElementById("blockPalette");
             if (palette) {
+                palette.querySelectorAll(".palette-item").forEach((item) => {
+                    const nodeId = item.dataset.nodeId || item.dataset.block;
+                    if (nodeId) {
+                        this.paletteItems.set(nodeId, item);
+                        this.updatePaletteState(nodeId);
+                    }
+                });
                 palette.addEventListener("click", (event) => {
                     const item = event.target.closest(".palette-item");
                     if (!item) {
                         return;
                     }
-                    this.focusNode(item.dataset.block);
+                    const nodeId = item.dataset.nodeId || item.dataset.block;
+                    if (!nodeId) {
+                        return;
+                    }
+                    this.focusNode(nodeId);
                 });
             }
         }
@@ -127,13 +140,14 @@
                 node = new BoardNode(this, el);
             }
             this.nodes.set(node.id, node);
+            this.updatePaletteState(node.id);
             this.updateConnections();
             return node;
         }
 
         beginConnection(node, event) {
             const port = node.outputPort;
-            if (!port) {
+            if (!port || node.isRemoved) {
                 return;
             }
             event.preventDefault();
@@ -178,6 +192,12 @@
                 this.cancelPendingConnection();
                 return;
             }
+            if (targetNode.isRemoved || !targetNode.inputPort) {
+                from.armOutput(false);
+                this.pendingConnection = null;
+                path.remove();
+                return;
+            }
             const exists = this.connections.some(
                 (connection) => connection.from === from.id && connection.to === targetNode.id,
             );
@@ -211,7 +231,7 @@
             this.connections = this.connections.filter((connection) => {
                 const fromNode = this.nodes.get(connection.from);
                 const toNode = this.nodes.get(connection.to);
-                if (!fromNode || !toNode) {
+                if (!fromNode || !toNode || fromNode.isRemoved || toNode.isRemoved) {
                     connection.path.remove();
                     return false;
                 }
@@ -230,11 +250,75 @@
             this.connections.forEach((connection) => {
                 if (connection.from === fromId) {
                     const node = this.nodes.get(connection.to);
-                    if (node && typeof node.receive === "function") {
+                    if (node && !node.isRemoved && typeof node.receive === "function") {
                         node.receive(eventName, payload);
                     }
                 }
             });
+        }
+
+        removeNode(target) {
+            const node = typeof target === "string" ? this.nodes.get(target) : target;
+            if (!node || node.isRemoved || node.removable === false) {
+                return;
+            }
+            this.connections = this.connections.filter((connection) => {
+                if (connection.from === node.id || connection.to === node.id) {
+                    connection.path.remove();
+                    return false;
+                }
+                return true;
+            });
+            if (this.pendingConnection && this.pendingConnection.from.id === node.id) {
+                this.cancelPendingConnection();
+            }
+            node.isRemoved = true;
+            node.element.setAttribute("hidden", "hidden");
+            node.element.setAttribute("aria-hidden", "true");
+            node.element.style.display = "none";
+            node.armOutput(false);
+            this.updatePaletteState(node.id, true);
+            this.updateConnections();
+            this.showToast(`${node.getLabel()} removed from the board.`, "info");
+        }
+
+        restoreNode(target) {
+            const node = typeof target === "string" ? this.nodes.get(target) : target;
+            if (!node || !node.isRemoved) {
+                return;
+            }
+            node.isRemoved = false;
+            node.element.removeAttribute("hidden");
+            node.element.removeAttribute("aria-hidden");
+            node.element.style.display = "";
+            this.updateConnections();
+            this.updatePaletteState(node.id, false);
+            node.highlight();
+            this.showToast(`${node.getLabel()} restored.`, "success");
+        }
+
+        updatePaletteState(nodeId, isRemoved) {
+            const item = this.paletteItems.get(nodeId);
+            if (!item) {
+                return;
+            }
+            const node = this.nodes.get(nodeId);
+            const removed = typeof isRemoved === "boolean" ? isRemoved : node?.isRemoved;
+            item.classList.toggle("is-removed", Boolean(removed));
+        }
+
+        getCanvasDimensions() {
+            return {
+                width: this.canvas.clientWidth || this.canvas.offsetWidth || 0,
+                height: this.canvas.clientHeight || this.canvas.offsetHeight || 0,
+            };
+        }
+
+        snapValue(value) {
+            if (!this.gridSize) {
+                return value;
+            }
+            return Math.round(value / this.gridSize) * this.gridSize;
         }
 
         setMetrics(metrics) {
@@ -328,6 +412,10 @@
             if (!node) {
                 return;
             }
+            if (node.isRemoved) {
+                this.restoreNode(node);
+                return;
+            }
             node.highlight();
         }
 
@@ -381,8 +469,12 @@
                 element.querySelector(".node-header") ||
                 null;
             this.label = element.querySelector(".node-title")?.textContent?.trim() || this.id;
+            this.removable = element.dataset.removable === "true";
+            this.isRemoved = false;
+            this.removeButton = element.querySelector('[data-role="remove-node"]');
             this._initDragging();
             this._initPorts();
+            this._initRemoval();
         }
 
         getLabel() {
@@ -395,6 +487,9 @@
             }
             this.dragHandle.addEventListener("pointerdown", (event) => {
                 if (event.button && event.button !== 0) {
+                    return;
+                }
+                if (this.isRemoved) {
                     return;
                 }
                 event.preventDefault();
@@ -412,6 +507,9 @@
             });
             this.dragHandle.addEventListener("pointermove", (event) => {
                 if (!this._dragState || event.pointerId !== this._dragState.pointerId) {
+                    return;
+                }
+                if (this.isRemoved) {
                     return;
                 }
                 event.preventDefault();
@@ -445,6 +543,21 @@
             }
         }
 
+        _initRemoval() {
+            if (!this.removeButton) {
+                return;
+            }
+            this.removeButton.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!this.removable) {
+                    this.board.showToast(`${this.getLabel()} cannot be removed.`, "error");
+                    return;
+                }
+                this.board.removeNode(this);
+            });
+        }
+
         getPosition() {
             const style = this.element.style;
             const x = parseFloat(style.getPropertyValue("--node-x") || "0");
@@ -453,8 +566,17 @@
         }
 
         setPosition(x, y) {
-            this.element.style.setProperty("--node-x", `${x}px`);
-            this.element.style.setProperty("--node-y", `${y}px`);
+            const dimensions = this.board.getCanvasDimensions();
+            const width = this.element.offsetWidth || 0;
+            const height = this.element.offsetHeight || 0;
+            const maxX = Math.max(0, dimensions.width - width);
+            const maxY = Math.max(0, dimensions.height - height);
+            const clampedX = Math.min(Math.max(x, 0), maxX);
+            const clampedY = Math.min(Math.max(y, 0), maxY);
+            const snappedX = this.board.snapValue(clampedX);
+            const snappedY = this.board.snapValue(clampedY);
+            this.element.style.setProperty("--node-x", `${snappedX}px`);
+            this.element.style.setProperty("--node-y", `${snappedY}px`);
         }
 
         getPortPosition(portType) {
@@ -477,7 +599,13 @@
         }
 
         highlight() {
+            if (this.isRemoved) {
+                return;
+            }
             this.element.classList.add("is-highlighted");
+            if (typeof this.element.scrollIntoView === "function") {
+                this.element.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+            }
             window.setTimeout(() => {
                 this.element.classList.remove("is-highlighted");
             }, 1200);

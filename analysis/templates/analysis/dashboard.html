@@ -4,51 +4,58 @@
 
 {% block title %}Strategy Whiteboard{% endblock %}
 
+{% block main_container_class %}container-fluid px-0 whiteboard-main{% endblock %}
+
 {% block content %}
-<div class="whiteboard-shell">
-    <aside class="whiteboard-panel" data-panel="palette">
-        <div class="panel-card">
-            <h2>Blocks</h2>
-            <p class="small text-muted mb-3">Drag blocks onto the canvas and connect them to design your insight flow.</p>
-            <div class="block-palette" id="blockPalette">
-                <button type="button" class="palette-item" data-block="video-source">
-                    <strong>Video input</strong>
-                    <span>Paste a link and set objectives.</span>
-                </button>
-                <button type="button" class="palette-item" data-block="gemini-insights">
-                    <strong>Gemini analysis</strong>
-                    <span>Structured highlights powered by {{ provider_label }}.</span>
-                </button>
-                <button type="button" class="palette-item" data-block="conversation-hub">
-                    <strong>Conversation hub</strong>
-                    <span>Chat with Gemini about the current video.</span>
-                </button>
-            </div>
-        </div>
-        {% if messages %}
+<div class="whiteboard-stage">
+    <div class="whiteboard-shell">
+        <aside class="whiteboard-panel" data-panel="palette">
             <div class="panel-card">
-                <h2>System</h2>
-                <div class="history-list">
-                    {% for message in messages %}
-                        <div class="history-item">{{ message }}</div>
-                    {% endfor %}
+                <h2>Blocks</h2>
+                <p class="small text-muted mb-3">Drag blocks onto the canvas and connect them to design your insight flow.</p>
+                <div class="block-palette" id="blockPalette">
+                    <button type="button" class="palette-item" data-block="video-source" data-node-id="video-source">
+                        <strong>Video input</strong>
+                        <span>Paste a link and set objectives.</span>
+                    </button>
+                    <button type="button" class="palette-item" data-block="gemini-insights" data-node-id="gemini-insights">
+                        <strong>Gemini analysis</strong>
+                        <span>Structured highlights powered by {{ provider_label }}.</span>
+                    </button>
+                    <button type="button" class="palette-item" data-block="conversation-hub" data-node-id="conversation-hub">
+                        <strong>Conversation hub</strong>
+                        <span>Chat with Gemini about the current video.</span>
+                    </button>
                 </div>
             </div>
-        {% endif %}
-    </aside>
+            {% if messages %}
+                <div class="panel-card">
+                    <h2>System</h2>
+                    <div class="history-list">
+                        {% for message in messages %}
+                            <div class="history-item">{{ message }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        </aside>
 
     <section class="whiteboard-canvas-wrapper">
         <div class="whiteboard-grid"></div>
         <svg class="connection-layer" xmlns="http://www.w3.org/2000/svg"></svg>
         <div class="whiteboard-canvas" id="whiteboardCanvas" data-analyze-url="{% url 'analysis:api_analyze' %}" data-chat-url="{% url 'analysis:api_chat' %}">
-            <div class="board-node" data-node-id="video-source" data-node-type="video" style="--node-x: 48px; --node-y: 120px;">
+            <div class="board-node" data-node-id="video-source" data-node-type="video" data-removable="true" style="--node-x: 48px; --node-y: 120px;">
+                <span class="node-port" data-port="input"></span>
                 <span class="node-port" data-port="output"></span>
                 <div class="node-header">
                     <div>
                         <div class="node-title">Video input</div>
                         <div class="node-subtitle">Drop a link and tell us the objective.</div>
                     </div>
-                    <span class="node-drag-handle">Drag</span>
+                    <div class="node-actions">
+                        <span class="node-drag-handle" aria-label="Drag block" role="button" tabindex="0">Drag</span>
+                        <button type="button" class="node-action" data-role="remove-node" aria-label="Remove video input block">×</button>
+                    </div>
                 </div>
                 <div class="node-body">
                     <form id="whiteboardAnalysisForm" class="node-form" method="post" novalidate>
@@ -88,7 +95,7 @@
                 </div>
             </div>
 
-            <div class="board-node" data-node-id="gemini-insights" data-node-type="insights" style="--node-x: 420px; --node-y: 96px;">
+            <div class="board-node" data-node-id="gemini-insights" data-node-type="insights" data-removable="true" style="--node-x: 420px; --node-y: 96px;">
                 <span class="node-port" data-port="input"></span>
                 <span class="node-port" data-port="output"></span>
                 <div class="node-header">
@@ -96,7 +103,10 @@
                         <div class="node-title">Gemini analysis</div>
                         <div class="node-subtitle">Highlights &amp; experiments</div>
                     </div>
-                    <span class="node-drag-handle">Drag</span>
+                    <div class="node-actions">
+                        <span class="node-drag-handle" aria-label="Drag block" role="button" tabindex="0">Drag</span>
+                        <button type="button" class="node-action" data-role="remove-node" aria-label="Remove Gemini analysis block">×</button>
+                    </div>
                 </div>
                 <div class="node-body" data-role="insight-body">
                     <div class="node-status" data-role="insight-placeholder">Connect a video input to stream insights.</div>
@@ -115,14 +125,18 @@
                 </div>
             </div>
 
-            <div class="board-node" data-node-id="conversation-hub" data-node-type="chat" style="--node-x: 420px; --node-y: 340px;">
+            <div class="board-node" data-node-id="conversation-hub" data-node-type="chat" data-removable="true" style="--node-x: 420px; --node-y: 340px;">
                 <span class="node-port" data-port="input"></span>
+                <span class="node-port" data-port="output"></span>
                 <div class="node-header">
                     <div>
                         <div class="node-title">Conversation hub</div>
                         <div class="node-subtitle">Chat with Gemini</div>
                     </div>
-                    <span class="node-drag-handle">Drag</span>
+                    <div class="node-actions">
+                        <span class="node-drag-handle" aria-label="Drag block" role="button" tabindex="0">Drag</span>
+                        <button type="button" class="node-action" data-role="remove-node" aria-label="Remove conversation block">×</button>
+                    </div>
                 </div>
                 <div class="node-body">
                     <div class="chat-window" data-role="chat-window">
@@ -140,43 +154,44 @@
         </div>
     </section>
 
-    <aside class="whiteboard-panel" data-panel="inspector">
-        <div class="panel-card">
-            <h2>Metrics</h2>
-            <div class="history-list">
-                <div class="metric-card">
-                    <span class="metric-label">Total runs</span>
-                    <span class="metric-value" data-role="metric-total">{{ metrics.total_runs }}</span>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Avg confidence</span>
-                    <span class="metric-value" data-role="metric-confidence">{{ metrics.avg_confidence|floatformat:2 }}</span>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Top platform</span>
-                    <span class="metric-value" data-role="metric-platform">{{ metrics.top_platform.label }}</span>
-                    <span class="small text-muted" data-role="metric-platform-count">{{ metrics.top_platform.count }} recent runs</span>
+        <aside class="whiteboard-panel" data-panel="inspector">
+            <div class="panel-card">
+                <h2>Metrics</h2>
+                <div class="history-list">
+                    <div class="metric-card">
+                        <span class="metric-label">Total runs</span>
+                        <span class="metric-value" data-role="metric-total">{{ metrics.total_runs }}</span>
+                    </div>
+                    <div class="metric-card">
+                        <span class="metric-label">Avg confidence</span>
+                        <span class="metric-value" data-role="metric-confidence">{{ metrics.avg_confidence|floatformat:2 }}</span>
+                    </div>
+                    <div class="metric-card">
+                        <span class="metric-label">Top platform</span>
+                        <span class="metric-value" data-role="metric-platform">{{ metrics.top_platform.label }}</span>
+                        <span class="small text-muted" data-role="metric-platform-count">{{ metrics.top_platform.count }} recent runs</span>
+                    </div>
                 </div>
             </div>
-        </div>
-        <div class="panel-card">
-            <h2>Timeline</h2>
-            {% if recent_logs %}
-                <div class="history-list" data-role="history-list">
-                    {% for log in recent_logs %}
-                        <div class="history-item">
-                            <strong>{{ log.get_platform_display }}</strong>
-                            <span class="d-block text-muted small">{{ log.created_at|naturaltime }}</span>
-                            <span class="d-block text-truncate small">{{ log.url }}</span>
-                            <span class="d-block small">Confidence: {{ log.confidence|floatformat:2 }}</span>
-                        </div>
-                    {% endfor %}
-                </div>
-            {% else %}
-                <p class="empty-hint mb-0">No runs yet. Launch your first analysis to populate the history.</p>
-            {% endif %}
-        </div>
-    </aside>
+            <div class="panel-card">
+                <h2>Timeline</h2>
+                {% if recent_logs %}
+                    <div class="history-list" data-role="history-list">
+                        {% for log in recent_logs %}
+                            <div class="history-item">
+                                <strong>{{ log.get_platform_display }}</strong>
+                                <span class="d-block text-muted small">{{ log.created_at|naturaltime }}</span>
+                                <span class="d-block text-truncate small">{{ log.url }}</span>
+                                <span class="d-block small">Confidence: {{ log.confidence|floatformat:2 }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="empty-hint mb-0">No runs yet. Launch your first analysis to populate the history.</p>
+                {% endif %}
+            </div>
+        </aside>
+    </div>
 </div>
 
 <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
