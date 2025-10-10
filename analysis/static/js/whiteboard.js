@@ -98,6 +98,7 @@
             this.paletteItems = new Map();
             this.panelToggles = new Map();
             this.gridSize = 24;
+            this.lastPayloads = new Map();
         }
 
         init() {
@@ -240,6 +241,7 @@
             }
             const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
             path.classList.add("connection-path", "is-pending");
+            path.setAttribute("marker-end", "url(#connectionArrow)");
             this.connectionLayer.appendChild(path);
             this.pendingConnection = {
                 from: node,
@@ -367,6 +369,7 @@
             path.classList.remove("is-pending");
             const connectionId = `conn-${Date.now()}-${(this.connectionSequence += 1)}`;
             path.dataset.connectionId = connectionId;
+            path.setAttribute("marker-end", "url(#connectionArrow)");
             path.addEventListener("click", (event) => {
                 if (!(event.altKey || event.metaKey || event.ctrlKey)) {
                     return;
@@ -376,6 +379,7 @@
             });
             this.connections.push({ id: connectionId, from: from.id, to: targetNode.id, path });
             this.updateConnections();
+            this._deliverCachedPayload(from, targetNode);
             this.showToast(
                 `Connected ${from.getLabel()} → ${targetNode.getLabel()} (Alt-click link to remove)`,
                 "success",
@@ -437,6 +441,7 @@
         }
 
         send(fromId, eventName, payload) {
+            this._cacheBroadcast(fromId, eventName, payload);
             this.connections.forEach((connection) => {
                 if (connection.from === fromId) {
                     const node = this.nodes.get(connection.to);
@@ -485,6 +490,14 @@
             this.updateConnections();
             this.updatePaletteState(node.id, false);
             node.highlight();
+            this.connections.forEach((connection) => {
+                if (connection.to === node.id) {
+                    const fromNode = this.nodes.get(connection.from);
+                    if (fromNode) {
+                        this._deliverCachedPayload(fromNode, node);
+                    }
+                }
+            });
             this.showToast(`${node.getLabel()} restored.`, "success");
         }
 
@@ -572,6 +585,28 @@
             }
         }
 
+        _cacheBroadcast(sourceId, eventName, payload) {
+            if (!sourceId || !payload) {
+                return;
+            }
+            if (eventName !== "analysis:complete" && eventName !== "analysis:insights") {
+                return;
+            }
+            this.lastPayloads.set(sourceId, { eventName, payload });
+        }
+
+        _deliverCachedPayload(fromNodeOrId, targetNode) {
+            const fromId = typeof fromNodeOrId === "string" ? fromNodeOrId : fromNodeOrId?.id;
+            if (!fromId || !targetNode || typeof targetNode.receive !== "function") {
+                return;
+            }
+            const cached = this.lastPayloads.get(fromId);
+            if (!cached) {
+                return;
+            }
+            targetNode.receive(cached.eventName, cached.payload);
+        }
+
         showToast(message, level = "info") {
             if (!this.toastRegion || !message) {
                 return;
@@ -623,6 +658,7 @@
                     created_at: payload.log.created_at,
                 });
             }
+            this._cacheBroadcast(sourceId, "analysis:complete", payload);
             this.send(sourceId, "analysis:complete", payload);
         }
 
@@ -636,12 +672,15 @@
                 objectives: result.objectives,
                 result,
             };
+            this._cacheBroadcast("video-source", "analysis:complete", payload);
             const insights = this.nodes.get("gemini-insights");
             if (insights && typeof insights.receive === "function") {
+                this._cacheBroadcast("gemini-insights", "analysis:insights", payload);
                 insights.receive("analysis:insights", payload);
             }
             const chat = this.nodes.get("conversation-hub");
             if (chat && typeof chat.receive === "function") {
+                this._cacheBroadcast("conversation-hub", "analysis:insights", payload);
                 chat.receive("analysis:insights", payload);
             }
         }

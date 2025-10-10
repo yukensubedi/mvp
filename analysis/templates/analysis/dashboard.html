@@ -69,7 +69,13 @@
 
         <section class="whiteboard-canvas-wrapper" aria-label="Strategy canvas">
             <div class="whiteboard-grid"></div>
-            <svg class="connection-layer" xmlns="http://www.w3.org/2000/svg"></svg>
+            <svg class="connection-layer" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <defs>
+                    <marker id="connectionArrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="strokeWidth">
+                        <path d="M0,0 L12,6 L0,12 z" fill="rgba(37, 99, 235, 0.7)" />
+                    </marker>
+                </defs>
+            </svg>
             <div class="whiteboard-canvas" id="whiteboardCanvas" data-analyze-url="{% url 'analysis:api_analyze' %}" data-chat-url="{% url 'analysis:api_chat' %}">
                 <div class="board-node" data-node-id="video-source" data-node-type="video" data-removable="true" style="--node-x: 64px; --node-y: 180px;">
                     <span class="node-port" data-port="input"></span>

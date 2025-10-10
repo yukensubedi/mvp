@@ -535,16 +535,18 @@ textarea {
     position: absolute;
     inset: 0;
     pointer-events: none;
+    overflow: visible;
 }
 
 .connection-path {
     fill: none;
-    stroke: rgba(37, 99, 235, 0.55);
-    stroke-width: 3px;
+    stroke: rgba(37, 99, 235, 0.7);
+    stroke-width: 3.4px;
     stroke-linecap: round;
     pointer-events: stroke;
     cursor: pointer;
-    transition: stroke 0.2s ease, stroke-width 0.2s ease;
+    transition: stroke 0.2s ease, stroke-width 0.2s ease, filter 0.2s ease;
+    filter: drop-shadow(0 0 4px rgba(59, 130, 246, 0.3));
 }
 
 .connection-path.is-pending {
@@ -553,8 +555,9 @@ textarea {
 }
 
 .connection-path:hover {
-    stroke: rgba(37, 99, 235, 0.75);
-    stroke-width: 3.6px;
+    stroke: rgba(29, 78, 216, 0.95);
+    stroke-width: 3.8px;
+    filter: drop-shadow(0 0 6px rgba(29, 78, 216, 0.45));
 }
 
 .board-node {
@@ -615,6 +618,59 @@ textarea {
 .node-body {
     display: grid;
     gap: 0.9rem;
+}
+
+.board-node[data-node-type="insights"] .node-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.board-node[data-node-type="insights"] [data-role="insight-content"] {
+    max-height: 320px;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+    scrollbar-width: thin;
+}
+
+.board-node[data-node-type="insights"] [data-role="insight-content"]::-webkit-scrollbar {
+    width: 6px;
+}
+
+.board-node[data-node-type="insights"] [data-role="insight-content"]::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.6);
+    border-radius: 999px;
+}
+
+.board-node[data-node-type="insights"] .node-list {
+    max-height: 140px;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+    scrollbar-width: thin;
+}
+
+.board-node[data-node-type="insights"] .node-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.board-node[data-node-type="insights"] .node-list::-webkit-scrollbar-thumb {
+    background: rgba(100, 116, 139, 0.45);
+    border-radius: 999px;
+}
+
+.board-node[data-node-type="insights"] [data-role="raw-response"] {
+    max-height: 96px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.board-node[data-node-type="insights"] [data-role="raw-response"]::-webkit-scrollbar {
+    width: 6px;
+}
+
+.board-node[data-node-type="insights"] [data-role="raw-response"]::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.6);
+    border-radius: 999px;
 }
 
 .node-drag-handle {
