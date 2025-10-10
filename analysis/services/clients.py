@@ -25,7 +25,8 @@ class AnalysisResult:
 
     highlights: list[str]
     recommendations: list[str]
-    confidence: float
+    confidence: float | None = None
+    raw_response: str | None = None
 
 
 class BaseAIClient(abc.ABC):
@@ -56,17 +57,29 @@ class MockAIClient(BaseAIClient):
         del url  # Unused in mocked flow.
         platform_readable = platform.capitalize()
         objectives = objectives or "Drive engagement and conversions"
+        highlights = [
+            f"{platform_readable} hook is strong in the first 5 seconds.",
+            "Call-to-action appears but could be more explicit.",
+        ]
+        recommendations = [
+            "Introduce clearer storytelling beats at 15s and 30s marks.",
+            "Experiment with A/B testing thumbnails tailored to your target audience.",
+            f"Align copywriting with objective: {objectives}.",
+        ]
+        raw_payload = json.dumps(
+            {
+                "highlights": highlights,
+                "recommendations": recommendations,
+                "confidence": 0.82,
+            },
+            ensure_ascii=False,
+        )
+
         return AnalysisResult(
-            highlights=[
-                f"{platform_readable} hook is strong in the first 5 seconds.",
-                "Call-to-action appears but could be more explicit.",
-            ],
-            recommendations=[
-                "Introduce clearer storytelling beats at 15s and 30s marks.",
-                "Experiment with A/B testing thumbnails tailored to your target audience.",
-                f"Align copywriting with objective: {objectives}.",
-            ],
+            highlights=highlights,
+            recommendations=recommendations,
             confidence=0.82,
+            raw_response=raw_payload,
         )
 
 
@@ -151,28 +164,9 @@ class GeminiAIClient(BaseAIClient):
         if content.startswith("```"):
             content = content.strip("`\n ")
 
-        try:
-            payload = json.loads(content)
-        except json.JSONDecodeError as exc:
-            raise AnalysisError("Gemini response could not be parsed as JSON.") from exc
-
-        highlights = [str(item) for item in payload.get("highlights", [])][:4]
-        recommendations = [str(item) for item in payload.get("recommendations", [])][:5]
-
-        try:
-            confidence = float(payload.get("confidence", 0.7))
-        except (TypeError, ValueError):
-            confidence = 0.7
-
-        confidence = max(0.0, min(confidence, 1.0))
-
-        if not highlights:
-            highlights = ["The opening hook effectively captures attention."]
-        if not recommendations:
-            recommendations = ["Test a stronger call-to-action in the closing moments."]
-
         return AnalysisResult(
-            highlights=highlights,
-            recommendations=recommendations,
-            confidence=confidence,
+            highlights=[],
+            recommendations=[],
+            confidence=None,
+            raw_response=content,
         )
