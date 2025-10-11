@@ -1,8 +1,9 @@
 (() => {
     const canvas = document.getElementById("whiteboardCanvas");
-    const connectionLayer = document.querySelector(".connection-layer");
+    const connectionLayer = document.getElementById("connectionLayer");
+    const connectionsGroup = connectionLayer?.querySelector('[data-role="connections"]');
     const toastRegion = document.getElementById("toastRegion");
-    if (!canvas || !connectionLayer) {
+    if (!canvas || !connectionLayer || !connectionsGroup) {
         return;
     }
 
@@ -13,11 +14,11 @@
             .split(";")
             .map((part) => part.trim())
             .find((part) => part.startsWith("csrftoken="));
-        if (!cookie) {
-            const tokenInput = document.querySelector("input[name='csrfmiddlewaretoken']");
-            return tokenInput?.value || "";
+        if (cookie) {
+            return decodeURIComponent(cookie.split("=")[1]);
         }
-        return decodeURIComponent(cookie.split("=")[1]);
+        const fallback = document.querySelector("input[name='csrfmiddlewaretoken']");
+        return fallback?.value || "";
     }
 
     function readJSON(scriptId, fallback) {
@@ -28,14 +29,14 @@
         try {
             return JSON.parse(script.textContent || "null");
         } catch (error) {
-            console.warn("Failed to parse JSON script", scriptId, error);
+            console.warn("Failed to parse JSON payload", scriptId, error);
             return fallback;
         }
     }
 
     function cubicPath(startX, startY, endX, endY) {
-        const deltaX = Math.abs(endX - startX);
-        const handle = Math.max(deltaX * 0.45, 60);
+        const deltaX = Math.max(Math.abs(endX - startX), 40);
+        const handle = Math.min(deltaX * 0.6, 140);
         const c1x = startX + handle;
         const c1y = startY;
         const c2x = endX - handle;
@@ -43,448 +44,401 @@
         return `M ${startX} ${startY} C ${c1x} ${c1y} ${c2x} ${c2y} ${endX} ${endY}`;
     }
 
+    function formatTimestamp(isoString) {
+        if (!isoString) {
+            return "";
+        }
+        const date = new Date(isoString);
+        if (Number.isNaN(date.getTime())) {
+            return "";
+        }
+        return date.toLocaleString(undefined, {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+        });
+    }
+
     class Whiteboard {
-        constructor(canvasEl, layerEl, toastEl) {
+        constructor(canvasEl, svgEl, groupEl, toastEl) {
             this.canvas = canvasEl;
-            this.connectionLayer = layerEl;
+            this.svg = svgEl;
+            this.group = groupEl;
             this.toastRegion = toastEl;
-            this.stage = this.canvas.closest(".whiteboard-stage");
+            this.csrfToken = getCsrfToken();
             this.nodes = new Map();
             this.connections = [];
             this.pendingConnection = null;
             this.hoverTarget = null;
-            this.lastPayloads = new Map();
-            this.paletteItems = new Map();
-            this.csrfToken = getCsrfToken();
+            this.activeOutput = null;
+            this.cachedPayloads = new Map();
             this.endpoints = {
                 analyze: this.canvas.dataset.analyzeUrl,
                 chat: this.canvas.dataset.chatUrl,
             };
-            this.metricTargets = {
-                total: document.querySelector('[data-role="metric-total"]'),
-                confidence: document.querySelector('[data-role="metric-confidence"]'),
-                platform: document.querySelector('[data-role="metric-platform"]'),
-                platformCount: document.querySelector('[data-role="metric-platform-count"]'),
-            };
-            this.historyList = document.querySelector('[data-role="history-list"]');
-
-            this._onPointerMove = (event) => this._handlePointerMove(event);
-            this._onPointerUp = () => this._completePendingConnection();
+            this.metrics = readJSON("metrics-data", {
+                total_runs: 0,
+                avg_confidence: 0,
+                top_platform: { label: "—", count: 0 },
+            });
+            this.history = readJSON("history-data", []);
+            this._handlePointerMove = (event) => this._onPointerMove(event);
+            this._handlePointerUp = (event) => this._onPointerUp(event);
         }
 
         init() {
             this.canvas.querySelectorAll(".board-node").forEach((element) => {
-                this.registerNode(element);
+                const type = element.dataset.nodeType;
+                let node;
+                if (type === "video") {
+                    node = new VideoNode(this, element);
+                } else if (type === "insights") {
+                    node = new InsightsNode(this, element);
+                } else if (type === "chat") {
+                    node = new ChatNode(this, element);
+                } else {
+                    node = new BoardNode(this, element);
+                }
+                this.nodes.set(node.id, node);
             });
-            this._initPalette();
-            this._initPanelToggles();
-            window.addEventListener("resize", () => this.updateConnections());
-            document.addEventListener("pointermove", this._onPointerMove);
-            document.addEventListener("pointerup", this._onPointerUp);
-            this.ensureDefaultConnections();
+
+            this.updateSvgSize();
+            window.addEventListener("resize", () => {
+                this.updateSvgSize();
+                this.updateConnections();
+            });
+            document.addEventListener("pointermove", this._handlePointerMove);
+            document.addEventListener("pointerup", this._handlePointerUp);
+
+            this.renderMetrics();
+            this.renderHistory();
+
+            this.createConnection("video-source", "gemini-insights");
+            this.createConnection("gemini-insights", "conversation-hub");
             this.updateConnections();
-        }
 
-        _initPalette() {
-            const palette = document.getElementById("blockPalette");
-            if (!palette) {
-                return;
+            const initial = readJSON("initial-analysis", null);
+            if (initial) {
+                const payload = {
+                    platform: initial.platform,
+                    url: initial.url,
+                    objectives: initial.objectives,
+                    result: {
+                        highlights: initial.highlights || [],
+                        recommendations: initial.recommendations || [],
+                        confidence: initial.confidence || null,
+                        raw_response: initial.raw_response || "",
+                        metadata: initial.metadata || null,
+                    },
+                };
+                this.cachedPayloads.set("video-source", payload);
+                this.broadcast("video-source", payload);
             }
-            palette.querySelectorAll(".palette-item").forEach((item) => {
-                const nodeId = item.dataset.nodeId || item.dataset.block;
-                if (!nodeId) {
-                    return;
-                }
-                this.paletteItems.set(nodeId, item);
-                item.addEventListener("click", () => {
-                    const node = this.nodes.get(nodeId);
-                    if (!node) {
-                        return;
-                    }
-                    if (node.isRemoved) {
-                        this.restoreNode(node);
-                    } else {
-                        node.highlight();
-                    }
-                });
-            });
-            this._syncPaletteState();
         }
 
-        _initPanelToggles() {
-            if (!this.stage) {
-                return;
-            }
-            const toggles = document.querySelectorAll("[data-panel-toggle]");
-            toggles.forEach((button) => {
-                const panel = button.dataset.panelToggle;
-                if (!panel) {
-                    return;
-                }
-                button.addEventListener("click", () => {
-                    this.stage.classList.toggle(`panel-open--${panel}`);
-                });
-            });
+        destroy() {
+            document.removeEventListener("pointermove", this._handlePointerMove);
+            document.removeEventListener("pointerup", this._handlePointerUp);
         }
 
-        registerNode(element) {
-            const type = element.dataset.nodeType;
-            let node;
-            if (type === "video") {
-                node = new VideoNode(this, element);
-            } else if (type === "insights") {
-                node = new InsightsNode(this, element);
-            } else if (type === "chat") {
-                node = new ChatNode(this, element);
-            } else {
-                node = new BoardNode(this, element);
-            }
-            this.nodes.set(node.id, node);
-            return node;
+        updateSvgSize() {
+            const width = this.canvas.offsetWidth;
+            const height = this.canvas.offsetHeight;
+            this.svg.setAttribute("width", width);
+            this.svg.setAttribute("height", height);
+            this.svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
         }
 
-        ensureDefaultConnections() {
-            const defaults = [
-                ["video-source", "gemini-insights"],
-                ["video-source", "conversation-hub"],
-            ];
-            defaults.forEach(([from, to]) => {
-                if (!this._hasConnection(from, to)) {
-                    this.createConnection(from, to);
-                }
-            });
-        }
-
-        _createPath(isPending) {
-            const path = document.createElementNS(SVG_NS, "path");
-            path.classList.add("connection-line");
-            if (isPending) {
-                path.classList.add("is-pending");
-            }
-            this.connectionLayer.appendChild(path);
-            return path;
-        }
-
-        _hasConnection(fromId, toId) {
-            return this.connections.some((connection) => connection.from === fromId && connection.to === toId);
-        }
-
-        createConnection(fromId, toId) {
-            const fromNode = this.nodes.get(fromId);
-            const toNode = this.nodes.get(toId);
-            if (!fromNode || !toNode || fromNode.isRemoved || toNode.isRemoved) {
-                return null;
-            }
-            if (this._hasConnection(fromId, toId)) {
-                return null;
-            }
-            const path = this._createPath(false);
-            const connectionId = `conn-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-            path.dataset.connectionId = connectionId;
-            path.addEventListener("dblclick", () => this.removeConnection(connectionId, true));
-            this.connections.push({ id: connectionId, from: fromId, to: toId, path });
-            this.updateConnections();
-            this._deliverCachedPayload(fromId, toNode);
-            return connectionId;
+        getCanvasOffset() {
+            const rect = this.canvas.getBoundingClientRect();
+            return {
+                left: rect.left + window.scrollX,
+                top: rect.top + window.scrollY,
+            };
         }
 
         beginConnection(node, event) {
-            if (node.isRemoved || !node.outputPort) {
+            if (!node.outputPort) {
                 return;
             }
             event.preventDefault();
+            event.stopPropagation();
             this.cancelPendingConnection();
             const path = this._createPath(true);
             this.pendingConnection = {
                 from: node,
                 path,
             };
-            node.armOutput(true);
-            this._updatePendingPath(event.clientX, event.clientY);
+            this.activeOutput = node.outputPort;
+            this.activeOutput.classList.add("is-active");
+            this.canvas.classList.add("is-connecting");
+            this._updatePendingPath(event.pageX, event.pageY);
         }
 
-        _handlePointerMove(event) {
-            if (!this.pendingConnection) {
-                return;
-            }
-            this._updatePendingPath(event.clientX, event.clientY);
-        }
-
-        _updatePendingPath(clientX, clientY) {
-            if (!this.pendingConnection) {
-                return;
-            }
-            const { from, path } = this.pendingConnection;
-            const start = from.getPortPosition("output");
-            if (!start || !path) {
-                return;
-            }
-            let target;
-            if (this.hoverTarget) {
-                target = this.hoverTarget.getPortPosition("input");
-            }
-            if (!target && typeof clientX === "number" && typeof clientY === "number") {
-                const canvasRect = this.canvas.getBoundingClientRect();
-                target = {
-                    x: clientX - canvasRect.left,
-                    y: clientY - canvasRect.top,
-                };
-            }
-            if (!target) {
-                return;
-            }
-            path.setAttribute("d", cubicPath(start.x, start.y, target.x, target.y));
-        }
-
-        setHoverTarget(node) {
-            if (this.hoverTarget === node) {
-                return;
-            }
-            if (this.hoverTarget) {
-                this.hoverTarget.setConnectionHover(false);
+        setHoverPort(node) {
+            if (this.hoverTarget && this.hoverTarget !== node) {
+                this.clearHoverPort(this.hoverTarget);
             }
             this.hoverTarget = node;
-            if (node) {
-                node.setConnectionHover(true);
+            if (node.inputPort) {
+                node.inputPort.classList.add("is-hover");
             }
-            this._updatePendingPath(null, null);
         }
 
-        clearHoverTarget(node) {
-            if (this.hoverTarget !== node) {
+        clearHoverPort(node) {
+            if (!node) {
                 return;
             }
-            if (this.hoverTarget) {
-                this.hoverTarget.setConnectionHover(false);
+            if (node.inputPort) {
+                node.inputPort.classList.remove("is-hover");
             }
-            this.hoverTarget = null;
-            this._updatePendingPath(null, null);
-        }
-
-        _completePendingConnection() {
-            if (!this.pendingConnection) {
-                return;
-            }
-            const { from, path } = this.pendingConnection;
-            const target = this.hoverTarget;
-            from.armOutput(false);
-            if (!target || target === from || !target.inputPort || target.isRemoved) {
-                path.remove();
-                this.pendingConnection = null;
-                return;
-            }
-            const connectionId = this.createConnection(from.id, target.id);
-            path.remove();
-            this.pendingConnection = null;
-            if (connectionId) {
-                this.showToast(`Connected ${from.getLabel()} → ${target.getLabel()}`, "success");
+            if (this.hoverTarget === node) {
+                this.hoverTarget = null;
             }
         }
 
         cancelPendingConnection() {
-            if (!this.pendingConnection) {
-                return;
+            if (this.pendingConnection) {
+                this.pendingConnection.path.remove();
+                this.pendingConnection = null;
             }
-            const { from, path } = this.pendingConnection;
-            if (path) {
-                path.remove();
+            if (this.activeOutput) {
+                this.activeOutput.classList.remove("is-active");
+                this.activeOutput = null;
             }
-            if (from) {
-                from.armOutput(false);
-            }
-            this.pendingConnection = null;
+            this.canvas.classList.remove("is-connecting");
         }
 
-        removeConnection(connectionId, notify = false) {
-            const index = this.connections.findIndex((connection) => connection.id === connectionId);
-            if (index === -1) {
-                return;
+        createConnection(fromId, toId) {
+            if (fromId === toId) {
+                return null;
             }
-            const [connection] = this.connections.splice(index, 1);
-            connection.path?.remove();
+            if (this.connections.some((connection) => connection.from === fromId && connection.to === toId)) {
+                return null;
+            }
+            const fromNode = this.nodes.get(fromId);
+            const toNode = this.nodes.get(toId);
+            if (!fromNode || !toNode) {
+                return null;
+            }
+            const path = this._createPath(false);
+            path.dataset.from = fromId;
+            path.dataset.to = toId;
+            path.addEventListener("dblclick", () => this.removeConnection(path));
+            this.connections.push({ from: fromId, to: toId, path });
             this.updateConnections();
-            if (notify) {
-                this.showToast("Connection removed", "info");
+            const cached = this.cachedPayloads.get(fromId);
+            if (cached && toNode.receive) {
+                const result = toNode.receive(cached, fromId);
+                if (result !== false) {
+                    const nextPayload = result === undefined ? cached : result;
+                    this.cachedPayloads.set(toNode.id, nextPayload);
+                }
             }
+            return path;
+        }
+
+        removeConnection(path) {
+            this.connections = this.connections.filter((connection) => connection.path !== path);
+            path.remove();
         }
 
         updateConnections() {
-            this.connections = this.connections.filter((connection) => {
+            this.connections.forEach((connection) => {
                 const fromNode = this.nodes.get(connection.from);
                 const toNode = this.nodes.get(connection.to);
-                if (!fromNode || !toNode || fromNode.isRemoved || toNode.isRemoved) {
-                    connection.path.remove();
-                    return false;
-                }
-                const start = fromNode.getPortPosition("output");
-                const end = toNode.getPortPosition("input");
-                if (!start || !end) {
-                    connection.path.remove();
-                    return false;
-                }
-                connection.path.setAttribute("d", cubicPath(start.x, start.y, end.x, end.y));
-                return true;
-            });
-            this._syncPortState();
-        }
-
-        _syncPortState() {
-            const usage = new Map();
-            this.connections.forEach((connection) => {
-                const outKey = `${connection.from}:output`;
-                const inKey = `${connection.to}:input`;
-                usage.set(outKey, (usage.get(outKey) || 0) + 1);
-                usage.set(inKey, (usage.get(inKey) || 0) + 1);
-            });
-            this.nodes.forEach((node) => {
-                node.setPortLinked("output", (usage.get(`${node.id}:output") || 0) > 0);
-                node.setPortLinked("input", (usage.get(`${node.id}:input") || 0) > 0);
-            });
-        }
-
-        broadcast(fromId, eventName, payload) {
-            if (!fromId) {
-                return;
-            }
-            this.lastPayloads.set(fromId, { eventName, payload });
-            this.connections.forEach((connection) => {
-                if (connection.from !== fromId) {
+                if (!fromNode || !toNode) {
                     return;
                 }
-                const node = this.nodes.get(connection.to);
-                if (node && typeof node.receive === "function") {
-                    node.receive(eventName, payload);
-                }
-            });
-        }
-
-        _deliverCachedPayload(fromId, targetNode) {
-            if (!targetNode) {
-                return;
-            }
-            const cached = this.lastPayloads.get(fromId);
-            if (!cached) {
-                return;
-            }
-            if (typeof targetNode.receive === "function") {
-                targetNode.receive(cached.eventName, cached.payload);
-            }
-        }
-
-        removeNode(node) {
-            const target = typeof node === "string" ? this.nodes.get(node) : node;
-            if (!target || target.isRemoved || target.removable === false) {
-                return;
-            }
-            target.isRemoved = true;
-            target.element.setAttribute("hidden", "hidden");
-            target.element.style.display = "none";
-            this.connections = this.connections.filter((connection) => {
-                if (connection.from === target.id || connection.to === target.id) {
-                    connection.path.remove();
-                    return false;
-                }
-                return true;
-            });
-            this.updateConnections();
-            this._syncPaletteState();
-            this.showToast(`${target.getLabel()} removed`, "info");
-        }
-
-        restoreNode(node) {
-            const target = typeof node === "string" ? this.nodes.get(node) : node;
-            if (!target || !target.isRemoved) {
-                return;
-            }
-            target.isRemoved = false;
-            target.element.removeAttribute("hidden");
-            target.element.style.display = "";
-            if (target.defaultPosition) {
-                target.setPosition(target.defaultPosition.x, target.defaultPosition.y);
-            }
-            this.updateConnections();
-            this._syncPaletteState();
-            target.highlight();
-            this._deliverCachedPayload("video-source", target);
-            this.ensureDefaultConnections();
-        }
-
-        _syncPaletteState() {
-            this.paletteItems.forEach((item, nodeId) => {
-                const node = this.nodes.get(nodeId);
-                if (!node) {
+                const fromPoint = this._getPortPosition(fromNode.outputPort);
+                const toPoint = this._getPortPosition(toNode.inputPort);
+                if (!fromPoint || !toPoint) {
                     return;
                 }
-                item.classList.toggle("is-removed", node.isRemoved);
+                connection.path.setAttribute("d", cubicPath(fromPoint.x, fromPoint.y, toPoint.x, toPoint.y));
             });
         }
 
-        setMetrics(data) {
-            if (!data) {
-                return;
-            }
-            if (this.metricTargets.total) {
-                this.metricTargets.total.textContent = data.total_runs ?? data.total ?? "0";
-            }
-            if (this.metricTargets.confidence) {
-                const value = data.avg_confidence ?? data.avgConfidence ?? data.confidence;
-                this.metricTargets.confidence.textContent = typeof value === "number" ? value.toFixed(2) : value ?? "—";
-            }
-            if (this.metricTargets.platform) {
-                const platform = data.top_platform?.label ?? data.topPlatform?.label ?? "—";
-                this.metricTargets.platform.textContent = platform || "—";
-            }
-            if (this.metricTargets.platformCount) {
-                const count = data.top_platform?.count ?? data.topPlatform?.count;
-                if (typeof count === "number") {
-                    this.metricTargets.platformCount.textContent = `${count} recent runs`;
-                }
-            }
+        broadcast(fromId, payload) {
+            this.cachedPayloads.set(fromId, payload);
+            const visited = new Set([fromId]);
+            this._broadcast(fromId, payload, visited);
         }
 
-        setHistory(entries) {
-            if (!this.historyList) {
-                return;
-            }
-            this.historyList.innerHTML = "";
-            entries.forEach((entry) => this.appendHistory(entry, { append: true }));
+        _broadcast(currentId, payload, visited) {
+            this.connections
+                .filter((connection) => connection.from === currentId)
+                .forEach((connection) => {
+                    const target = this.nodes.get(connection.to);
+                    if (!target) {
+                        return;
+                    }
+                    let nextPayload = payload;
+                    if (target.receive) {
+                        const response = target.receive(payload, currentId);
+                        if (response === false) {
+                            this.cachedPayloads.set(target.id, payload);
+                            return;
+                        }
+                        if (response !== undefined) {
+                            nextPayload = response;
+                        }
+                    }
+                    this.cachedPayloads.set(target.id, nextPayload);
+                    if (!visited.has(target.id)) {
+                        visited.add(target.id);
+                        this._broadcast(target.id, nextPayload, visited);
+                    }
+                });
         }
 
-        appendHistory(entry, { append = false } = {}) {
-            if (!this.historyList || !entry) {
+        _createPath(isPending) {
+            const path = document.createElementNS(SVG_NS, "path");
+            path.classList.add("board-connection");
+            if (isPending) {
+                path.classList.add("is-pending");
+            }
+            this.group.appendChild(path);
+            return path;
+        }
+
+        _getPortPosition(port) {
+            if (!port) {
+                return null;
+            }
+            const rect = port.getBoundingClientRect();
+            const offset = this.getCanvasOffset();
+            return {
+                x: rect.left + rect.width / 2 + window.scrollX - offset.left,
+                y: rect.top + rect.height / 2 + window.scrollY - offset.top,
+            };
+        }
+
+        _onPointerMove(event) {
+            if (!this.pendingConnection) {
                 return;
             }
-            const item = document.createElement("div");
-            item.className = "history-item";
-            const confidence = typeof entry.confidence === "number" ? entry.confidence.toFixed(2) : entry.confidence;
-            item.innerHTML = `
-                <strong>${entry.platform_display || entry.platform || ""}</strong>
-                <span class="d-block text-muted small">${entry.created_at ? new Date(entry.created_at).toLocaleString() : ""}</span>
-                <span class="d-block text-truncate small">${entry.url || ""}</span>
-                <span class="d-block small">Confidence: ${confidence ?? "—"}</span>
-            `;
-            if (append) {
-                this.historyList.append(item);
+            this._updatePendingPath(event.pageX, event.pageY);
+        }
+
+        _onPointerUp() {
+            if (!this.pendingConnection) {
+                return;
+            }
+            if (this.hoverTarget && this.hoverTarget !== this.pendingConnection.from) {
+                this.createConnection(this.pendingConnection.from.id, this.hoverTarget.id);
+            }
+            this.cancelPendingConnection();
+        }
+
+        _updatePendingPath(pageX, pageY) {
+            if (!this.pendingConnection) {
+                return;
+            }
+            const fromNode = this.pendingConnection.from;
+            const fromPoint = this._getPortPosition(fromNode.outputPort);
+            if (!fromPoint) {
+                return;
+            }
+            let toPoint;
+            if (this.hoverTarget && this.hoverTarget.inputPort) {
+                toPoint = this._getPortPosition(this.hoverTarget.inputPort);
             } else {
-                this.historyList.prepend(item);
+                const offset = this.getCanvasOffset();
+                toPoint = {
+                    x: pageX - offset.left,
+                    y: pageY - offset.top,
+                };
+            }
+            this.pendingConnection.path.setAttribute("d", cubicPath(fromPoint.x, fromPoint.y, toPoint.x, toPoint.y));
+        }
+
+        updateMetrics(metrics) {
+            this.metrics = metrics;
+            this.renderMetrics();
+        }
+
+        renderMetrics() {
+            const totalEl = document.querySelector('[data-role="metric-total"]');
+            const confidenceEl = document.querySelector('[data-role="metric-confidence"]');
+            const platformEl = document.querySelector('[data-role="metric-platform"]');
+            const platformCountEl = document.querySelector('[data-role="metric-platform-count"]');
+            if (totalEl) {
+                totalEl.textContent = this.metrics.total_runs ?? 0;
+            }
+            if (confidenceEl) {
+                const confidence = this.metrics.avg_confidence ?? 0;
+                confidenceEl.textContent = Number.isFinite(confidence) ? confidence.toFixed(2) : "0.00";
+            }
+            if (platformEl) {
+                platformEl.textContent = this.metrics.top_platform?.label ?? "—";
+            }
+            if (platformCountEl) {
+                const count = this.metrics.top_platform?.count ?? 0;
+                platformCountEl.textContent = `${count} recent runs`;
             }
         }
 
-        showToast(message, level = "info") {
-            if (!this.toastRegion || !message) {
+        pushHistory(logEntry) {
+            const entry = {
+                platform: logEntry.platform_display || logEntry.platform || "—",
+                url: logEntry.url || "",
+                confidence: typeof logEntry.confidence === "number" ? logEntry.confidence : Number(logEntry.confidence) || 0,
+                created_at: logEntry.created_at || new Date().toISOString(),
+            };
+            this.history = [entry, ...this.history].slice(0, 8);
+            this.renderHistory();
+        }
+
+        renderHistory() {
+            let container = document.querySelector('[data-role="history-list"]');
+            if (!container) {
+                const sidebarSections = document.querySelectorAll(".whiteboard-sidebar .sidebar-section");
+                const targetSection = sidebarSections[sidebarSections.length - 1];
+                if (!targetSection) {
+                    return;
+                }
+                targetSection.querySelectorAll("p.text-muted").forEach((element) => element.remove());
+                container = document.createElement("div");
+                container.className = "history-list";
+                container.dataset.role = "history-list";
+                targetSection.appendChild(container);
+            }
+            container.innerHTML = "";
+            this.history.forEach((item) => {
+                const card = document.createElement("div");
+                card.className = "history-item";
+                const platform = document.createElement("div");
+                platform.className = "history-platform";
+                platform.textContent = item.platform;
+                const meta = document.createElement("div");
+                meta.className = "history-meta";
+                meta.textContent = formatTimestamp(item.created_at);
+                const url = document.createElement("div");
+                url.className = "history-url";
+                url.textContent = item.url;
+                const confidence = document.createElement("div");
+                confidence.className = "history-confidence";
+                confidence.textContent = `Confidence: ${Number(item.confidence || 0).toFixed(2)}`;
+                card.append(platform, meta, url, confidence);
+                container.appendChild(card);
+            });
+        }
+
+        showToast(level, message) {
+            if (!this.toastRegion) {
                 return;
             }
             const toast = document.createElement("div");
-            toast.className = "toast-message";
-            if (level === "success") {
-                toast.classList.add("is-success");
-            } else if (level === "error") {
-                toast.classList.add("is-error");
-            }
+            toast.className = `toast-message toast-message--${level}`;
             toast.textContent = message;
             this.toastRegion.appendChild(toast);
-            window.setTimeout(() => {
-                toast.classList.add("fade-out");
+            requestAnimationFrame(() => {
+                toast.classList.add("is-visible");
+            });
+            setTimeout(() => {
+                toast.classList.remove("is-visible");
                 toast.addEventListener(
                     "transitionend",
                     () => {
@@ -492,7 +446,7 @@
                     },
                     { once: true },
                 );
-            }, 3400);
+            }, 3200);
         }
     }
 
@@ -502,257 +456,119 @@
             this.element = element;
             this.id = element.dataset.nodeId;
             this.type = element.dataset.nodeType;
-            this.outputPort = element.querySelector('[data-port="output"]');
             this.inputPort = element.querySelector('[data-port="input"]');
-            this.dragHandle =
-                element.querySelector(".node-drag-handle") || element.querySelector(".node-header");
-            this.label = element.querySelector(".node-title")?.textContent?.trim() || this.id;
-            this.removable = element.dataset.removable === "true";
-            this.isRemoved = false;
-            this.removeButton = element.querySelector('[data-role="remove-node"]');
-            this.resizeHandle = element.querySelector('[data-role="resize-handle"]');
-            this.defaultPosition = {
-                x: parseFloat(element.style.getPropertyValue("--node-x")) || 0,
-                y: parseFloat(element.style.getPropertyValue("--node-y")) || 0,
-            };
-            this.resizeConfig = {
-                minWidth: Number.parseFloat(element.dataset.minWidth) || 280,
-                maxWidth: Number.parseFloat(element.dataset.maxWidth) || 720,
-                minHeight: Number.parseFloat(element.dataset.minHeight) || 240,
-                maxHeight: Number.parseFloat(element.dataset.maxHeight) || 720,
-            };
-            this._initDragging();
-            this._initPorts();
-            this._initRemoval();
-            this._initResize();
-        }
+            this.outputPort = element.querySelector('[data-port="output"]');
+            this.header = element.querySelector(".node-header");
+            this.dragging = false;
+            this.dragOffset = { x: 0, y: 0 };
+            this._onDragMove = (event) => this._handleDragMove(event);
+            this._onDragEnd = (event) => this._handleDragEnd(event);
 
-        getLabel() {
-            return this.label || this.id;
-        }
-
-        _initDragging() {
-            if (!this.dragHandle) {
-                return;
+            if (this.header) {
+                this.header.addEventListener("pointerdown", (event) => this._handleDragStart(event));
             }
-            this.dragHandle.addEventListener("pointerdown", (event) => {
-                if (event.button && event.button !== 0) {
-                    return;
-                }
-                event.preventDefault();
-                this.dragHandle.setPointerCapture(event.pointerId);
-                const start = this.getPosition();
-                this._dragState = {
-                    pointerId: event.pointerId,
-                    startX: event.clientX,
-                    startY: event.clientY,
-                    baseX: start.x,
-                    baseY: start.y,
-                };
-                this.element.classList.add("is-dragging");
-            });
-            this.dragHandle.addEventListener("pointermove", (event) => {
-                if (!this._dragState || event.pointerId !== this._dragState.pointerId) {
-                    return;
-                }
-                event.preventDefault();
-                const dx = event.clientX - this._dragState.startX;
-                const dy = event.clientY - this._dragState.startY;
-                this.setPosition(this._dragState.baseX + dx, this._dragState.baseY + dy);
-                this.board.updateConnections();
-            });
-            const finishDrag = (event) => {
-                if (!this._dragState || event.pointerId !== this._dragState.pointerId) {
-                    return;
-                }
-                this.dragHandle.releasePointerCapture(event.pointerId);
-                this._dragState = null;
-                this.element.classList.remove("is-dragging");
-                this.board.updateConnections();
-            };
-            this.dragHandle.addEventListener("pointerup", finishDrag);
-            this.dragHandle.addEventListener("lostpointercapture", () => {
-                this._dragState = null;
-                this.element.classList.remove("is-dragging");
-            });
-        }
-
-        _initPorts() {
             if (this.outputPort) {
-                this.outputPort.addEventListener("pointerdown", (event) => {
-                    this.board.beginConnection(this, event);
-                });
+                this.outputPort.addEventListener("pointerdown", (event) => this.board.beginConnection(this, event));
             }
             if (this.inputPort) {
-                this.inputPort.addEventListener("pointerenter", () => this.board.setHoverTarget(this));
-                this.inputPort.addEventListener("pointerleave", () => this.board.clearHoverTarget(this));
+                this.inputPort.addEventListener("pointerenter", () => this.board.setHoverPort(this));
+                this.inputPort.addEventListener("pointerleave", () => this.board.clearHoverPort(this));
             }
         }
 
-        _initRemoval() {
-            if (!this.removeButton) {
+        _handleDragStart(event) {
+            if (event.button !== 0) {
                 return;
             }
-            this.removeButton.addEventListener("click", (event) => {
-                event.preventDefault();
-                if (!this.removable) {
-                    return;
-                }
-                this.board.removeNode(this);
-            });
-        }
-
-        _initResize() {
-            if (!this.resizeHandle) {
-                return;
-            }
-            this.resizeHandle.addEventListener("pointerdown", (event) => {
-                if (event.button && event.button !== 0) {
-                    return;
-                }
-                event.preventDefault();
-                this.resizeHandle.setPointerCapture(event.pointerId);
-                const rect = this.element.getBoundingClientRect();
-                this._resizeState = {
-                    pointerId: event.pointerId,
-                    startX: event.clientX,
-                    startY: event.clientY,
-                    baseWidth: rect.width,
-                    baseHeight: rect.height,
-                };
-            });
-            this.resizeHandle.addEventListener("pointermove", (event) => {
-                if (!this._resizeState || event.pointerId !== this._resizeState.pointerId) {
-                    return;
-                }
-                event.preventDefault();
-                const dx = event.clientX - this._resizeState.startX;
-                const dy = event.clientY - this._resizeState.startY;
-                const nextWidth = this._resizeState.baseWidth + dx;
-                const nextHeight = this._resizeState.baseHeight + dy;
-                this.setSize(nextWidth, nextHeight);
-                this.board.updateConnections();
-            });
-            const finishResize = (event) => {
-                if (!this._resizeState || event.pointerId !== this._resizeState.pointerId) {
-                    return;
-                }
-                this.resizeHandle.releasePointerCapture(event.pointerId);
-                this._resizeState = null;
-                this.board.updateConnections();
+            event.preventDefault();
+            this.dragging = true;
+            const rect = this.element.getBoundingClientRect();
+            this.dragOffset = {
+                x: event.clientX - rect.left,
+                y: event.clientY - rect.top,
             };
-            this.resizeHandle.addEventListener("pointerup", finishResize);
-            this.resizeHandle.addEventListener("lostpointercapture", () => {
-                this._resizeState = null;
-            });
+            this.element.classList.add("is-dragging");
+            this.element.style.zIndex = "100";
+            this.element.setPointerCapture(event.pointerId);
+            this.element.addEventListener("pointermove", this._onDragMove);
+            this.element.addEventListener("pointerup", this._onDragEnd);
         }
 
-        getPosition() {
-            const x = parseFloat(this.element.style.getPropertyValue("--node-x") || "0");
-            const y = parseFloat(this.element.style.getPropertyValue("--node-y") || "0");
-            return { x, y };
-        }
-
-        setPosition(x, y) {
-            const bounds = this.board.canvas.getBoundingClientRect();
-            const width = this.element.offsetWidth || 0;
-            const height = this.element.offsetHeight || 0;
-            const maxX = Math.max(0, bounds.width - width);
-            const maxY = Math.max(0, bounds.height - height);
-            const clampedX = Math.min(Math.max(x, 0), maxX);
-            const clampedY = Math.min(Math.max(y, 0), maxY);
-            this.element.style.setProperty("--node-x", `${Math.round(clampedX)}px`);
-            this.element.style.setProperty("--node-y", `${Math.round(clampedY)}px`);
-        }
-
-        setSize(width, height) {
-            if (typeof width === "number" && Number.isFinite(width)) {
-                const clampedWidth = Math.max(
-                    this.resizeConfig.minWidth,
-                    Math.min(width, this.resizeConfig.maxWidth),
-                );
-                this.element.style.setProperty("--node-width", `${Math.round(clampedWidth)}px`);
+        _handleDragMove(event) {
+            if (!this.dragging) {
+                return;
             }
-            if (typeof height === "number" && Number.isFinite(height)) {
-                const clampedHeight = Math.max(
-                    this.resizeConfig.minHeight,
-                    Math.min(height, this.resizeConfig.maxHeight),
-                );
-                this.element.style.setProperty("--node-height", `${Math.round(clampedHeight)}px`);
-                this.element.classList.add("has-height");
-            }
-        }
-
-        getPortPosition(port) {
-            const target = port === "output" ? this.outputPort : this.inputPort;
-            if (!target) {
-                return null;
-            }
-            const portRect = target.getBoundingClientRect();
+            event.preventDefault();
             const canvasRect = this.board.canvas.getBoundingClientRect();
-            return {
-                x: portRect.left - canvasRect.left + portRect.width / 2,
-                y: portRect.top - canvasRect.top + portRect.height / 2,
-            };
+            const canvasLeft = canvasRect.left + window.scrollX;
+            const canvasTop = canvasRect.top + window.scrollY;
+            let nextLeft = event.pageX - canvasLeft - this.dragOffset.x;
+            let nextTop = event.pageY - canvasTop - this.dragOffset.y;
+            const maxLeft = this.board.canvas.clientWidth - this.element.offsetWidth;
+            const maxTop = this.board.canvas.clientHeight - this.element.offsetHeight;
+            nextLeft = Math.max(16, Math.min(maxLeft - 16, nextLeft));
+            nextTop = Math.max(16, Math.min(maxTop - 16, nextTop));
+            this.element.style.left = `${nextLeft}px`;
+            this.element.style.top = `${nextTop}px`;
+            this.board.updateConnections();
         }
 
-        armOutput(state) {
-            if (this.outputPort) {
-                this.outputPort.classList.toggle("is-active", Boolean(state));
+        _handleDragEnd(event) {
+            if (!this.dragging) {
+                return;
             }
+            this.dragging = false;
+            this.element.classList.remove("is-dragging");
+            this.element.style.zIndex = "";
+            this.element.releasePointerCapture(event.pointerId);
+            this.element.removeEventListener("pointermove", this._onDragMove);
+            this.element.removeEventListener("pointerup", this._onDragEnd);
+            this.board.updateConnections();
         }
 
-        highlight() {
-            this.element.classList.add("is-focused");
-            window.setTimeout(() => {
-                this.element.classList.remove("is-focused");
-            }, 800);
+        receive() {
+            return undefined;
         }
-
-        setConnectionHover(state) {
-            if (this.inputPort) {
-                this.inputPort.classList.toggle("is-hovered", Boolean(state));
-            }
-            this.element.classList.toggle("is-hovered", Boolean(state));
-        }
-
-        setPortLinked(port, state) {
-            const target = port === "output" ? this.outputPort : this.inputPort;
-            if (target) {
-                target.classList.toggle("is-linked", Boolean(state));
-            }
-        }
-
-        receive() {}
     }
 
     class VideoNode extends BoardNode {
         constructor(board, element) {
             super(board, element);
             this.form = element.querySelector("form");
-            this.statusLabel = element.querySelector('[data-role="status"]');
+            this.submitButton = this.form?.querySelector('button[type="submit"]');
+            this.statusChip = element.querySelector('[data-role="status"]');
+            this.statusCopy = element.querySelector('[data-role="status-copy"]');
             if (this.form) {
-                this.form.addEventListener("submit", (event) => this._handleSubmit(event));
+                this.form.addEventListener("submit", (event) => {
+                    event.preventDefault();
+                    this._submit();
+                });
             }
         }
 
-        _setStatus(text) {
-            if (this.statusLabel) {
-                this.statusLabel.textContent = text;
+        setStatus(text) {
+            if (this.statusChip) {
+                this.statusChip.textContent = text;
+            }
+            if (this.statusCopy) {
+                this.statusCopy.textContent = text;
             }
         }
 
-        async _handleSubmit(event) {
-            event.preventDefault();
+        setBusy(isBusy) {
+            if (this.submitButton) {
+                this.submitButton.disabled = isBusy;
+                this.submitButton.textContent = isBusy ? "Analyzing…" : "Analyze";
+            }
+        }
+
+        async _submit() {
             if (!this.form) {
                 return;
             }
             const formData = new FormData(this.form);
-            this._setStatus("Analyzing…");
-            const submit = this.form.querySelector("button[type='submit']");
-            if (submit) {
-                submit.disabled = true;
-            }
+            this.setBusy(true);
+            this.setStatus("Analyzing");
             try {
                 const response = await fetch(this.board.endpoints.analyze, {
                     method: "POST",
@@ -761,30 +577,37 @@
                     },
                     body: formData,
                 });
-                const payload = await response.json().catch(() => ({}));
-                if (!response.ok || !payload.ok) {
-                    const errorMessage = payload.error || "Analysis failed.";
-                    this.board.showToast(errorMessage, "error");
-                    this._setStatus("Failed");
+                const data = await response.json();
+                if (!response.ok || !data.ok) {
+                    const message = data.error || this._extractErrors(data.errors) || "Analysis failed.";
+                    this.board.showToast("danger", message);
+                    this.setStatus("Error");
                     return;
                 }
-                const data = payload.payload;
-                this.board.setMetrics(data.metrics);
-                if (data.log) {
-                    this.board.appendHistory(data.log);
-                }
-                this.board.broadcast(this.id, "analysis", data);
-                this.board.showToast("Analysis complete", "success");
-                this._setStatus("Complete");
+                this.setStatus("Complete");
+                this.board.showToast("success", "Analysis ready.");
+                const payload = data.payload;
+                this.board.updateMetrics(payload.metrics);
+                this.board.pushHistory(payload.log);
+                this.board.broadcast(this.id, payload);
             } catch (error) {
                 console.error("Analysis request failed", error);
-                this.board.showToast("Network error while running analysis.", "error");
-                this._setStatus("Failed");
+                this.board.showToast("danger", "Unable to reach the analysis service.");
+                this.setStatus("Error");
             } finally {
-                if (submit) {
-                    submit.disabled = false;
-                }
+                this.setBusy(false);
             }
+        }
+
+        _extractErrors(errors) {
+            if (!errors) {
+                return "";
+            }
+            const entries = Object.values(errors)
+                .flat()
+                .map((item) => String(item).trim())
+                .filter(Boolean);
+            return entries[0] || "";
         }
     }
 
@@ -793,57 +616,67 @@
             super(board, element);
             this.placeholder = element.querySelector('[data-role="insight-placeholder"]');
             this.content = element.querySelector('[data-role="insight-content"]');
-            this.highlightsList = element.querySelector('[data-role="highlights"]');
-            this.recommendationsList = element.querySelector('[data-role="recommendations"]');
+            this.highlights = element.querySelector('[data-role="highlights"]');
+            this.recommendations = element.querySelector('[data-role="recommendations"]');
             this.confidence = element.querySelector('[data-role="confidence"]');
+            this.rawResponse = element.querySelector('[data-role="raw-response"]');
             this.summary = element.querySelector('[data-role="video-summary"]');
-            this.raw = element.querySelector('[data-role="raw-response"]');
         }
 
-        receive(eventName, payload) {
-            if (eventName !== "analysis" || !payload) {
-                return;
+        receive(payload) {
+            if (!payload || !payload.result) {
+                return false;
             }
-            const result = payload.result || payload;
             if (this.placeholder) {
                 this.placeholder.classList.add("d-none");
             }
             if (this.content) {
                 this.content.classList.remove("d-none");
             }
-            if (this.highlightsList) {
-                this.highlightsList.innerHTML = "";
-                (result.highlights || []).forEach((item) => {
-                    const li = document.createElement("li");
-                    li.textContent = item;
-                    this.highlightsList.appendChild(li);
-                });
-            }
-            if (this.recommendationsList) {
-                this.recommendationsList.innerHTML = "";
-                (result.recommendations || []).forEach((item) => {
-                    const li = document.createElement("li");
-                    li.textContent = item;
-                    this.recommendationsList.appendChild(li);
-                });
-            }
+            const { highlights = [], recommendations = [], confidence = null, raw_response = "", metadata = null } =
+                payload.result || {};
+            this._renderList(this.highlights, highlights, "No highlights yet.");
+            this._renderList(this.recommendations, recommendations, "No experiments suggested.");
             if (this.confidence) {
-                const value = result.confidence;
-                this.confidence.textContent = typeof value === "number" ? value.toFixed(2) : value ?? "—";
+                this.confidence.textContent = confidence === null ? "—" : Number(confidence).toFixed(2);
+            }
+            if (this.rawResponse) {
+                this.rawResponse.textContent = raw_response || "";
             }
             if (this.summary) {
-                const metadata = result.metadata || payload.metadata;
-                if (metadata && (metadata.title || metadata.author)) {
-                    this.summary.classList.remove("d-none");
-                    const author = metadata.author ? ` by ${metadata.author}` : "";
-                    this.summary.textContent = `Analyzing “${metadata.title || ""}”${author}`;
-                } else {
-                    this.summary.classList.add("d-none");
+                const parts = [];
+                if (metadata?.title) {
+                    parts.push(`Title: ${metadata.title}`);
                 }
+                if (metadata?.author) {
+                    parts.push(`Creator: ${metadata.author}`);
+                }
+                if (metadata?.platform) {
+                    parts.push(`Platform: ${metadata.platform}`);
+                }
+                this.summary.textContent = parts.join(" • ");
+                this.summary.classList.toggle("d-none", parts.length === 0);
             }
-            if (this.raw) {
-                this.raw.textContent = result.raw_response || payload.raw_response || "";
+            return payload;
+        }
+
+        _renderList(container, items, emptyMessage) {
+            if (!container) {
+                return;
             }
+            container.innerHTML = "";
+            if (!items || items.length === 0) {
+                const emptyItem = document.createElement("li");
+                emptyItem.className = "insight-empty";
+                emptyItem.textContent = emptyMessage;
+                container.appendChild(emptyItem);
+                return;
+            }
+            items.forEach((item) => {
+                const li = document.createElement("li");
+                li.textContent = typeof item === "string" ? item : item?.text || "";
+                container.appendChild(li);
+            });
         }
     }
 
@@ -851,140 +684,52 @@
         constructor(board, element) {
             super(board, element);
             this.chatWindow = element.querySelector('[data-role="chat-window"]');
-            this.chatForm = element.querySelector('[data-role="chat-form"]');
-            this.chatInput = element.querySelector('[data-role="chat-input"]');
             this.placeholder = element.querySelector('[data-role="chat-placeholder"]');
+            this.form = element.querySelector('[data-role="chat-form"]');
+            this.input = element.querySelector('[data-role="chat-input"]');
+            this.submitButton = this.form?.querySelector('button[type="submit"]');
             this.history = [];
             this.context = null;
-            this.isSending = false;
-            if (this.chatForm) {
-                this.chatForm.addEventListener("submit", (event) => this._handleChat(event));
+            if (this.form) {
+                this.form.addEventListener("submit", (event) => {
+                    event.preventDefault();
+                    this._send();
+                });
             }
         }
 
-        receive(eventName, payload) {
-            if (eventName !== "analysis" || !payload) {
-                return;
+        receive(payload) {
+            if (!payload || !payload.result) {
+                this._setEnabled(false);
+                return false;
             }
-            this.context = {
-                platform: payload.platform,
-                url: payload.url,
-                objectives: payload.objectives,
-                metadata: payload.result?.metadata || payload.metadata,
-                result: payload.result,
-            };
+            this.context = payload;
             this.history = [];
-            this._resetConversation();
-            this.enableChat(true);
+            if (this.placeholder) {
+                this.placeholder.remove();
+                this.placeholder = null;
+            }
+            if (this.chatWindow) {
+                this.chatWindow.innerHTML = "";
+                const intro = this._buildIntro(payload);
+                this._addMessage("assistant", intro);
+            }
+            this._setEnabled(true);
+            return false;
         }
 
-        _resetConversation() {
-            if (!this.chatWindow) {
+        async _send() {
+            if (!this.context || !this.input) {
                 return;
             }
-            this.chatWindow.innerHTML = "";
-            const intro = this._buildIntroMessage(this.context?.result || this.context);
-            if (intro) {
-                this.addMessage("assistant", intro, { store: false });
-            } else if (this.placeholder) {
-                this.placeholder.classList.remove("d-none");
-            }
-        }
-
-        enableChat(state) {
-            if (this.chatInput) {
-                this.chatInput.disabled = !state || this.isSending;
-            }
-            const submit = this.chatForm?.querySelector("button[type='submit']");
-            if (submit) {
-                submit.disabled = !state || this.isSending;
-            }
-        }
-
-        _buildIntroMessage(result) {
-            if (!result) {
-                return "";
-            }
-            const segments = [];
-            const metadata = result.metadata || this.context?.metadata;
-            if (metadata?.title) {
-                const creator = metadata.author ? ` by ${metadata.author}` : "";
-                segments.push(`“${metadata.title}”${creator}`);
-            }
-            if (result.highlights && result.highlights.length) {
-                segments.push(`Highlights: ${result.highlights.slice(0, 2).join(" · ")}`);
-            }
-            if (result.recommendations && result.recommendations.length) {
-                segments.push(`Experiments: ${result.recommendations.slice(0, 2).join(" · ")}`);
-            }
-            return segments.join(" | ");
-        }
-
-        addMessage(role, content, { store = true } = {}) {
-            if (!this.chatWindow || !content) {
-                return;
-            }
-            const isUser = role === "user";
-            const messageEl = document.createElement("div");
-            messageEl.className = "chat-message";
-            const author = document.createElement("span");
-            author.className = "chat-author";
-            author.textContent = isUser ? "You" : "Assistant";
-            const bubble = document.createElement("div");
-            bubble.className = "chat-bubble";
-            if (isUser) {
-                bubble.classList.add("is-user");
-            }
-            bubble.textContent = content;
-            messageEl.appendChild(author);
-            messageEl.appendChild(bubble);
-            this.chatWindow.appendChild(messageEl);
-            this.chatWindow.scrollTop = this.chatWindow.scrollHeight;
-            if (store) {
-                this.history.push({ role: isUser ? "user" : "assistant", content });
-            }
-        }
-
-        showTyping() {
-            if (!this.chatWindow || this.typingIndicator) {
-                return;
-            }
-            const messageEl = document.createElement("div");
-            messageEl.className = "chat-message";
-            const author = document.createElement("span");
-            author.className = "chat-author";
-            author.textContent = "Assistant";
-            const bubble = document.createElement("div");
-            bubble.className = "chat-bubble";
-            bubble.textContent = "Thinking…";
-            messageEl.appendChild(author);
-            messageEl.appendChild(bubble);
-            this.chatWindow.appendChild(messageEl);
-            this.typingIndicator = messageEl;
-            this.chatWindow.scrollTop = this.chatWindow.scrollHeight;
-        }
-
-        hideTyping() {
-            if (this.typingIndicator) {
-                this.typingIndicator.remove();
-                this.typingIndicator = null;
-            }
-        }
-
-        async _handleChat(event) {
-            event.preventDefault();
-            if (!this.chatInput || !this.context) {
-                return;
-            }
-            const message = this.chatInput.value.trim();
+            const message = this.input.value.trim();
             if (!message) {
                 return;
             }
-            this.chatInput.value = "";
-            this.addMessage("user", message);
-            this.isSending = true;
-            this.enableChat(true);
-            this.showTyping();
+            this._addMessage("user", message);
+            this.history.push({ role: "user", content: message });
+            this.input.value = "";
+            this._setEnabled(false);
             try {
                 const response = await fetch(this.board.endpoints.chat, {
                     method: "POST",
@@ -993,51 +738,65 @@
                         "X-CSRFToken": this.board.csrfToken,
                     },
                     body: JSON.stringify({
+                        message,
+                        history: this.history,
                         platform: this.context.platform,
                         url: this.context.url,
                         objectives: this.context.objectives,
-                        history: this.history,
-                        message,
                     }),
                 });
-                const payload = await response.json().catch(() => ({}));
-                if (!response.ok || !payload.ok) {
-                    const errorMessage = payload.error || "Gemini could not answer right now.";
-                    this.board.showToast(errorMessage, "error");
-                    this.addMessage("assistant", errorMessage, { store: false });
+                const data = await response.json();
+                if (!response.ok || !data.ok) {
+                    const messageText = data.error || "Gemini could not respond.";
+                    this.board.showToast("warning", messageText);
+                    this.history.pop();
                     return;
                 }
-                this.hideTyping();
-                this.addMessage("assistant", payload.response);
+                const reply = data.response || "";
+                this._addMessage("assistant", reply);
+                this.history.push({ role: "assistant", content: reply });
             } catch (error) {
                 console.error("Chat request failed", error);
-                this.board.showToast("Network error while chatting with Gemini.", "error");
-                this.addMessage("assistant", "Network error while chatting with Gemini.", { store: false });
+                this.board.showToast("danger", "Unable to reach Gemini chat.");
+                this.history.pop();
             } finally {
-                this.isSending = false;
-                this.hideTyping();
-                this.enableChat(true);
+                this._setEnabled(true);
+            }
+        }
+
+        _buildIntro(payload) {
+            const metadata = payload.result?.metadata || {};
+            if (metadata.title && metadata.author) {
+                return `Let's talk about "${metadata.title}" by ${metadata.author}. Ask anything about the performance or ways to improve.`;
+            }
+            if (metadata.title) {
+                return `Let's explore "${metadata.title}". What would you like to optimise?`;
+            }
+            return "I'm ready to discuss this video. Ask any follow-up question to explore new ideas.";
+        }
+
+        _addMessage(role, text) {
+            if (!this.chatWindow) {
+                return;
+            }
+            const bubble = document.createElement("div");
+            bubble.className = `chat-message chat-message--${role}`;
+            bubble.textContent = text;
+            this.chatWindow.appendChild(bubble);
+            this.chatWindow.scrollTo({ top: this.chatWindow.scrollHeight, behavior: "smooth" });
+        }
+
+        _setEnabled(enabled) {
+            if (this.input) {
+                this.input.disabled = !enabled;
+            }
+            if (this.submitButton) {
+                this.submitButton.disabled = !enabled;
+                this.submitButton.textContent = enabled ? "Send" : "Sending…";
             }
         }
     }
 
-    const board = new Whiteboard(canvas, connectionLayer, toastRegion);
-    board.init();
-
-    const metricsData = readJSON("metrics-data", null);
-    const historyData = readJSON("history-data", []);
-    const initialAnalysis = readJSON("initial-analysis", null);
-
-    if (metricsData) {
-        board.setMetrics(metricsData);
-    }
-    board.setHistory(historyData);
-    if (initialAnalysis) {
-        board.broadcast("video-source", "analysis", {
-            platform: initialAnalysis.platform,
-            url: initialAnalysis.url,
-            objectives: initialAnalysis.objectives,
-            result: initialAnalysis,
-        });
-    }
+    const whiteboard = new Whiteboard(canvas, connectionLayer, connectionsGroup, toastRegion);
+    whiteboard.init();
 })();
