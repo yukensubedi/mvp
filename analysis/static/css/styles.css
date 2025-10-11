@@ -877,26 +877,35 @@ body.app-body {
 }
 
 .node-port.is-hover,
-.node-port.is-active {
+.node-port.is-active,
+.node-port.is-linked {
     background: #4f46e5;
     transform: scale(1.15);
     box-shadow: 0 0 0 6px rgba(79, 70, 229, 0.18);
 }
+
 
 .whiteboard-connections {
     position: absolute;
     inset: 0;
     pointer-events: none;
     overflow: visible;
+    color: #4f46e5;
 }
 
 .board-connection {
     fill: none;
-    stroke: #4f46e5;
+    stroke: currentColor;
     stroke-width: 3;
     stroke-linecap: round;
     pointer-events: stroke;
     filter: drop-shadow(0 4px 12px rgba(79, 70, 229, 0.25));
+    transition: color 0.2s ease, stroke-width 0.2s ease;
+}
+
+.board-connection:hover {
+    color: #38bdf8;
+    stroke-width: 3.4;
 }
 
 .board-connection.is-pending {

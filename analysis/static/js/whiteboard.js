@@ -35,8 +35,8 @@
     }
 
     function cubicPath(startX, startY, endX, endY) {
-        const deltaX = Math.max(Math.abs(endX - startX), 40);
-        const handle = Math.min(deltaX * 0.6, 140);
+        const deltaX = Math.max(Math.abs(endX - startX), 48);
+        const handle = Math.min(deltaX * 0.55, 160);
         const c1x = startX + handle;
         const c1y = startY;
         const c2x = endX - handle;
@@ -83,8 +83,12 @@
                 top_platform: { label: "—", count: 0 },
             });
             this.history = readJSON("history-data", []);
+            this.scrollContainers = [];
             this._handlePointerMove = (event) => this._onPointerMove(event);
             this._handlePointerUp = (event) => this._onPointerUp(event);
+            this._handleMouseMove = (event) => this._onMouseMove(event);
+            this._handleKeyDown = (event) => this._onKeyDown(event);
+            this._handleScroll = () => this.updateConnections();
         }
 
         init() {
@@ -110,6 +114,21 @@
             });
             document.addEventListener("pointermove", this._handlePointerMove);
             document.addEventListener("pointerup", this._handlePointerUp);
+            document.addEventListener("mousemove", this._handleMouseMove);
+            document.addEventListener("keydown", this._handleKeyDown);
+            const scrollContainers = [
+                this.canvas,
+                this.canvas.parentElement,
+                this.canvas.closest(".whiteboard-surface"),
+            ].filter(Boolean);
+            this.scrollContainers = scrollContainers;
+            this.scrollContainers.forEach((element) => {
+                element.addEventListener(
+                    "scroll",
+                    this._handleScroll,
+                    { passive: true },
+                );
+            });
 
             this.renderMetrics();
             this.renderHistory();
@@ -140,6 +159,12 @@
         destroy() {
             document.removeEventListener("pointermove", this._handlePointerMove);
             document.removeEventListener("pointerup", this._handlePointerUp);
+            document.removeEventListener("mousemove", this._handleMouseMove);
+            document.removeEventListener("keydown", this._handleKeyDown);
+            this.scrollContainers.forEach((element) => {
+                element.removeEventListener("scroll", this._handleScroll);
+            });
+            this.scrollContainers = [];
         }
 
         updateSvgSize() {
@@ -176,6 +201,19 @@
             this._updatePendingPath(event.pageX, event.pageY);
         }
 
+        finishConnection(targetNode) {
+            if (!this.pendingConnection || !targetNode || targetNode === this.pendingConnection.from) {
+                return;
+            }
+            this.createConnection(this.pendingConnection.from.id, targetNode.id);
+            this.cancelPendingConnection();
+        }
+
+        detachNode(nodeId) {
+            this._removeConnectionsTo(nodeId);
+            this.updateConnections();
+        }
+
         setHoverPort(node) {
             if (this.hoverTarget && this.hoverTarget !== node) {
                 this.clearHoverPort(this.hoverTarget);
@@ -207,6 +245,9 @@
                 this.activeOutput.classList.remove("is-active");
                 this.activeOutput = null;
             }
+            if (this.hoverTarget) {
+                this.clearHoverPort(this.hoverTarget);
+            }
             this.canvas.classList.remove("is-connecting");
         }
 
@@ -222,11 +263,19 @@
             if (!fromNode || !toNode) {
                 return null;
             }
+            this._removeConnectionsTo(toId);
             const path = this._createPath(false);
             path.dataset.from = fromId;
             path.dataset.to = toId;
             path.addEventListener("dblclick", () => this.removeConnection(path));
+            path.addEventListener("pointerdown", (event) => {
+                if (event.button === 0 && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault();
+                    this.removeConnection(path);
+                }
+            });
             this.connections.push({ from: fromId, to: toId, path });
+            this._refreshPortStates();
             this.updateConnections();
             const cached = this.cachedPayloads.get(fromId);
             if (cached && toNode.receive) {
@@ -242,6 +291,8 @@
         removeConnection(path) {
             this.connections = this.connections.filter((connection) => connection.path !== path);
             path.remove();
+            this._refreshPortStates();
+            this.updateConnections();
         }
 
         updateConnections() {
@@ -299,6 +350,7 @@
             if (isPending) {
                 path.classList.add("is-pending");
             }
+            path.setAttribute("marker-end", "url(#boardArrowhead)");
             this.group.appendChild(path);
             return path;
         }
@@ -327,9 +379,22 @@
                 return;
             }
             if (this.hoverTarget && this.hoverTarget !== this.pendingConnection.from) {
-                this.createConnection(this.pendingConnection.from.id, this.hoverTarget.id);
+                this.finishConnection(this.hoverTarget);
             }
             this.cancelPendingConnection();
+        }
+
+        _onMouseMove(event) {
+            if (!this.pendingConnection) {
+                return;
+            }
+            this._updatePendingPath(event.pageX, event.pageY);
+        }
+
+        _onKeyDown(event) {
+            if (event.key === "Escape" && this.pendingConnection) {
+                this.cancelPendingConnection();
+            }
         }
 
         _updatePendingPath(pageX, pageY) {
@@ -352,6 +417,37 @@
                 };
             }
             this.pendingConnection.path.setAttribute("d", cubicPath(fromPoint.x, fromPoint.y, toPoint.x, toPoint.y));
+        }
+
+        _removeConnectionsTo(toId) {
+            const toRemove = this.connections.filter((connection) => connection.to === toId);
+            if (!toRemove.length) {
+                return;
+            }
+            this.connections = this.connections.filter((connection) => connection.to !== toId);
+            toRemove.forEach((connection) => connection.path.remove());
+            this._refreshPortStates();
+        }
+
+        _refreshPortStates() {
+            this.nodes.forEach((node) => {
+                if (node.inputPort) {
+                    node.inputPort.classList.remove("is-linked");
+                }
+                if (node.outputPort) {
+                    node.outputPort.classList.remove("is-linked");
+                }
+            });
+            this.connections.forEach((connection) => {
+                const fromNode = this.nodes.get(connection.from);
+                const toNode = this.nodes.get(connection.to);
+                if (fromNode?.outputPort) {
+                    fromNode.outputPort.classList.add("is-linked");
+                }
+                if (toNode?.inputPort) {
+                    toNode.inputPort.classList.add("is-linked");
+                }
+            });
         }
 
         updateMetrics(metrics) {
@@ -473,6 +569,12 @@
             if (this.inputPort) {
                 this.inputPort.addEventListener("pointerenter", () => this.board.setHoverPort(this));
                 this.inputPort.addEventListener("pointerleave", () => this.board.clearHoverPort(this));
+                this.inputPort.addEventListener("pointerdown", (event) => this._handleInputPointerDown(event));
+                this.inputPort.addEventListener("click", (event) => {
+                    if (this.board.pendingConnection) {
+                        event.preventDefault();
+                    }
+                });
             }
         }
 
@@ -524,6 +626,22 @@
             this.element.removeEventListener("pointermove", this._onDragMove);
             this.element.removeEventListener("pointerup", this._onDragEnd);
             this.board.updateConnections();
+        }
+
+        _handleInputPointerDown(event) {
+            if (event.button !== 0) {
+                return;
+            }
+            if (event.metaKey || event.ctrlKey) {
+                event.preventDefault();
+                this.board.detachNode(this.id);
+                return;
+            }
+            if (!this.board.pendingConnection) {
+                return;
+            }
+            event.preventDefault();
+            this.board.finishConnection(this);
         }
 
         receive() {
