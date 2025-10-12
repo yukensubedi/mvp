@@ -134,17 +134,35 @@ class GeminiClientParsingTests(TestCase):
     def test_parse_response_returns_structured_lists(self) -> None:
         class _SuccessResponse:
             def __init__(self) -> None:
-                self._text = (
-                    "Highlights:\n"
-                    "- Compelling first five seconds\n"
-                    "Improvements:\n"
-                    "- Clarify CTA\n"
-                    "- Tighten pacing\n"
-                    "- Add subtitles\n"
-                    "Quick wins:\n"
-                    "- Test thumbnail contrast\n"
-                    "- Pin comment with CTA\n"
-                    "Confidence: 0.58"
+                self._text = json.dumps(
+                    {
+                        "highlights": [
+                            {
+                                "insight": "Title leans into Creator energy",
+                                "evidence": "Hook references 'Creator' within 3 seconds",
+                                "metric": "Retention +18% vs baseline",
+                            }
+                        ],
+                        "recommendations": [
+                            {
+                                "action": "Clarify CTA at 0:12",
+                                "rationale": "Viewers drop once the sponsor slate appears",
+                                "expected_outcome": "Lift tap-through by 12%",
+                            },
+                            {
+                                "action": "Tighten pacing between beats",
+                                "rationale": "Dead air between jokes",
+                                "expected_outcome": "Reduce exits mid-video",
+                            },
+                        ],
+                        "experiments": [
+                            {
+                                "hypothesis": "Adding burned-in captions improves clarity",
+                                "metric_to_watch": "Average watch time",
+                            }
+                        ],
+                        "confidence": 0.58,
+                    }
                 )
                 self.candidates = []
 
@@ -157,16 +175,16 @@ class GeminiClientParsingTests(TestCase):
 
         self.assertEqual(
             result.highlights,
-            ["Compelling first five seconds"],
+            [
+                "Title leans into Creator energy (Evidence: Hook references 'Creator' within 3 seconds; Metric: Retention +18% vs baseline)"
+            ],
         )
         self.assertEqual(
             result.recommendations,
             [
-                "Clarify CTA",
-                "Tighten pacing",
-                "Add subtitles",
-                "Test thumbnail contrast",
-                "Pin comment with CTA",
+                "Clarify CTA at 0:12 (Reason: Viewers drop once the sponsor slate appears; Outcome: Lift tap-through by 12%)",
+                "Tighten pacing between beats (Reason: Dead air between jokes; Outcome: Reduce exits mid-video)",
+                "Adding burned-in captions improves clarity (Metric to watch: Average watch time)",
             ],
         )
         self.assertAlmostEqual(result.confidence or 0, 0.58, places=2)
@@ -221,3 +239,22 @@ class GeminiClientParsingTests(TestCase):
             self.client_instance._parse_response(response)  # type: ignore[arg-type]
 
         self.assertIn("maximum response length", str(exc.exception))
+
+    def test_format_takeaways_converts_json_payload(self) -> None:
+        payload = {
+            "takeaways": [
+                {
+                    "idea": "Lead with creator's 3-word hook",
+                    "why_it_matters": "Keeps autoplay viewers from skipping",
+                    "next_step": "Storyboard two alt hooks by tomorrow",
+                },
+                "Consider pitching the B-roll loop",
+            ]
+        }
+
+        formatted = self.client_instance._format_takeaways(json.dumps(payload))
+
+        self.assertIn("• Lead with creator's 3-word hook", formatted)
+        self.assertIn("Why: Keeps autoplay viewers from skipping", formatted)
+        self.assertIn("Next: Storyboard two alt hooks by tomorrow", formatted)
+        self.assertIn("Consider pitching the B-roll loop", formatted)

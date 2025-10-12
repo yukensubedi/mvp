@@ -6,6 +6,7 @@ VidInsights is a production-ready Django project that orchestrates AI-powered in
 
 - 🔐 Environment-first configuration with `django-environ` and secure production defaults
 - 🧠 Pluggable AI client service layer with Google Gemini production integration and a development mock fallback
+- 🎯 Objective-aware Gemini prompting that returns structured JSON insights and experiments for richer responses
 - 📈 Automatic Gemini token scaling and configuration controls to prevent truncated responses
 - ⚙️ Celery + Redis task queue scaffold for asynchronous analysis
 - 📊 Interactive whiteboard dashboard for wiring inputs, Gemini insights, and live chat
@@ -116,6 +117,7 @@ pytest
 - The dashboard now ships with a canvas-style interface inspired by visual agent builders.
 - Drag the **Video input**, **Gemini analysis**, and **Conversation hub** blocks to orchestrate your workflow.
 - Connect blocks to stream results in real time—linking the video node to Gemini powers the analysis block, and chaining Gemini to the conversation node unlocks contextual chat.
+- Gemini chat replies now stream curated takeaways with next steps so follow-up questions stay actionable.
 - The timeline panel updates automatically with each run while metrics refresh in place so analysts keep their bearings during ideation sessions.
 
 ## Deployment

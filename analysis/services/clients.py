@@ -277,7 +277,8 @@ class GeminiAIClient(BaseAIClient):
                 raise AnalysisError(f"Gemini follow-up failed: {exc}") from exc
 
             try:
-                return self._extract_text_blob(response)
+                content = self._extract_text_blob(response)
+                return self._format_takeaways(content)
             except AnalysisTruncatedError:
                 attempt += 1
                 if attempt > self.max_retry_attempts or max_tokens >= self.max_supported_tokens:
@@ -309,17 +310,22 @@ class GeminiAIClient(BaseAIClient):
             context.append("Video context:")
             context.append(metadata_fragment)
         context.append(f"Primary objectives: {objectives_text}")
-        instructions = (
-            "Return plain text using the following structure and nothing else:\n"
-            "Highlights:\n"
-            "- Two short bullets capturing what works well.\n"
-            "Improvements:\n"
-            "- Three short bullets that call out the most valuable changes.\n"
-            "Quick wins:\n"
-            "- Two bullets focused on fast experiments or tweaks.\n"
-            "Confidence: 0.xx (a float between 0 and 1).\n"
-            "Avoid marketing speak, keep bullets under 15 words, and do not wrap the output in markdown code blocks."
+        objectives_clause = (
+            f"Tie each insight back to the objectives: {objectives_text}" if objectives_text else ""
         )
+        instructions = (
+            "Reply with JSON containing keys `highlights`, `recommendations`, `experiments`, and `confidence`.\n"
+            "Each `highlights` item must be an object with the fields `insight`, `evidence`, and `metric`.\n"
+            "Each `recommendations` item must include `action`, `rationale`, and `expected_outcome`."
+        )
+        instructions += (
+            " Experiments should list rapid tests with `hypothesis` and `metric_to_watch`."
+            " Confidence must be a float between 0 and 1."
+            " Reference the video title, creator, or niche where possible and keep text concise."
+        )
+        if objectives_clause:
+            instructions += f" {objectives_clause}"
+        instructions += " Do not include Markdown code fences or additional commentary."
         return "\n".join(context) + "\n\n" + instructions
 
     def _parse_response(
@@ -338,6 +344,47 @@ class GeminiAIClient(BaseAIClient):
             raw_response=content,
             metadata=metadata,
         )
+
+    def _format_takeaways(self, content: str) -> str:
+        """Convert Gemini JSON follow-up payloads into readable bullet points."""
+
+        try:
+            payload = json.loads(content)
+        except json.JSONDecodeError:
+            return content
+
+        takeaways = payload.get("takeaways")
+        if not isinstance(takeaways, list):
+            return content
+
+        lines: list[str] = []
+        for item in takeaways:
+            if not isinstance(item, dict):
+                text = str(item).strip()
+                if text:
+                    lines.append(f"• {text}")
+                continue
+
+            idea = str(item.get("idea", "")).strip()
+            why = str(item.get("why_it_matters", "")).strip()
+            next_step = str(item.get("next_step", "")).strip()
+
+            summary_parts: list[str] = []
+            if idea:
+                summary_parts.append(idea)
+            detail_parts = []
+            if why:
+                detail_parts.append(f"Why: {why}")
+            if next_step:
+                detail_parts.append(f"Next: {next_step}")
+            if detail_parts:
+                summary_parts.append("; ".join(detail_parts))
+            if summary_parts:
+                lines.append("• " + " — ".join(summary_parts))
+
+        if lines:
+            return "\n".join(lines)
+        return content
 
     def _extract_text_blob(self, response: Any) -> str:
         value_error: Exception | None = None
@@ -442,17 +489,61 @@ class GeminiAIClient(BaseAIClient):
                 payload = json.loads(content)
             except json.JSONDecodeError:
                 payload = {}
+
+            def _coerce_items(value: Any) -> list[str]:
+                items: list[str] = []
+                if isinstance(value, dict):
+                    value = [value]
+                if not isinstance(value, list):
+                    return items
+                for entry in value:
+                    if isinstance(entry, dict):
+                        primary_keys = ("insight", "action", "idea", "hypothesis")
+                        primary: str | None = None
+                        for key in primary_keys:
+                            raw_primary = entry.get(key)
+                            text = str(raw_primary).strip() if raw_primary is not None else ""
+                            if text:
+                                primary = text
+                                break
+                        secondary_parts: list[str] = []
+                        for key, label in (
+                            ("evidence", "Evidence"),
+                            ("metric", "Metric"),
+                            ("rationale", "Reason"),
+                            ("expected_outcome", "Outcome"),
+                            ("why_it_matters", "Why it matters"),
+                            ("next_step", "Next step"),
+                            ("metric_to_watch", "Metric to watch"),
+                        ):
+                            if key not in entry:
+                                continue
+                            raw_value = entry.get(key)
+                            text = str(raw_value).strip() if raw_value is not None else ""
+                            if text:
+                                secondary_parts.append(f"{label}: {text}")
+                        if primary:
+                            if secondary_parts:
+                                items.append(f"{primary} ({'; '.join(secondary_parts)})")
+                            else:
+                                items.append(primary)
+                        elif secondary_parts:
+                            items.append("; ".join(secondary_parts))
+                    else:
+                        text = str(entry).strip()
+                        if text:
+                            items.append(text)
+                return items
+
             if isinstance(payload, dict):
-                highlights = [
-                    str(item).strip()
-                    for item in payload.get("highlights", [])
-                    if str(item).strip()
-                ] or highlights
-                improvements = [
-                    str(item).strip()
-                    for item in payload.get("recommendations", [])
-                    if str(item).strip()
-                ] or improvements
+                highlights = _coerce_items(payload.get("highlights")) or highlights
+                recommendation_items = _coerce_items(payload.get("recommendations"))
+                experiment_items = _coerce_items(
+                    payload.get("experiments") or payload.get("quick_wins")
+                )
+                improvements = recommendation_items or improvements
+                quick_wins = experiment_items or quick_wins
+
                 raw_confidence = payload.get("confidence")
                 try:
                     confidence = float(raw_confidence)
@@ -483,8 +574,8 @@ class GeminiAIClient(BaseAIClient):
             f"Platform: {platform.capitalize()}",
             f"Video URL: {url}",
             f"Primary objectives: {objectives_text}",
-            "Respond in 3 short bullets with crisp, actionable insights.",
-            "If context exists, reference it directly and avoid repeating the obvious.",
+            "Respond as JSON with a `takeaways` array. Each item must include `idea`, `why_it_matters`, and `next_step`.",
+            "Keep ideas specific, cite creator/title/hook details when available, and vary language from previous assistant responses.",
         ]
 
         metadata_fragment = metadata.to_prompt_fragment() if metadata else ""
@@ -503,7 +594,7 @@ class GeminiAIClient(BaseAIClient):
 
         header.append(f"User question: {message.strip()}")
         header.append(
-            "Answer as a trusted growth partner. Lead with the most impactful suggestion first."
+            "Answer as a trusted growth partner. Deliver outcomes-first advice with data-driven rationale."
         )
 
         return "\n".join(header)
