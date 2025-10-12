@@ -822,16 +822,18 @@
                 return false;
             }
             this.context = payload;
-            this.history = [];
             if (this.placeholder) {
                 this.placeholder.remove();
                 this.placeholder = null;
             }
+            const intro = this._buildIntro(payload);
             if (this.chatWindow) {
                 this.chatWindow.innerHTML = "";
-                const intro = this._buildIntro(payload);
-                this._addMessage("assistant", intro);
+                if (intro) {
+                    this._addMessage("assistant", intro);
+                }
             }
+            this.history = intro ? [{ role: "assistant", content: intro }] : [];
             this._setEnabled(true);
             return false;
         }
@@ -861,6 +863,7 @@
                         platform: this.context.platform,
                         url: this.context.url,
                         objectives: this.context.objectives,
+                        analysis: this.context.result,
                     }),
                 });
                 const data = await response.json();
@@ -883,14 +886,32 @@
         }
 
         _buildIntro(payload) {
-            const metadata = payload.result?.metadata || {};
+            const result = payload.result || {};
+            const metadata = result.metadata || {};
+            const highlights = Array.isArray(result.highlights) ? result.highlights.filter(Boolean) : [];
+            const recommendations = Array.isArray(result.recommendations)
+                ? result.recommendations.filter(Boolean)
+                : [];
+            const parts = [];
+
             if (metadata.title && metadata.author) {
-                return `Let's talk about "${metadata.title}" by ${metadata.author}. Ask anything about the performance or ways to improve.`;
+                parts.push(`Reviewing "${metadata.title}" by ${metadata.author}.`);
+            } else if (metadata.title) {
+                parts.push(`Reviewing "${metadata.title}".`);
+            } else {
+                parts.push("Reviewing this video analysis.");
             }
-            if (metadata.title) {
-                return `Let's explore "${metadata.title}". What would you like to optimise?`;
+
+            if (highlights.length) {
+                parts.push(`Top highlight: ${highlights[0]}`);
             }
-            return "I'm ready to discuss this video. Ask any follow-up question to explore new ideas.";
+            if (recommendations.length) {
+                parts.push(`Priority experiment: ${recommendations[0]}`);
+            }
+
+            parts.push("What should we dig into next?");
+
+            return parts.join(" ");
         }
 
         _addMessage(role, text) {

@@ -115,6 +115,11 @@ class DashboardViewTests(TestCase):
             "objectives": payload["objectives"],
             "history": [],
             "message": "What hook should we test next?",
+            "analysis": {
+                "highlights": ["Hook lands within 3 seconds"],
+                "recommendations": ["Test a pinned CTA in the description"],
+                "confidence": 0.82,
+            },
         }
         response = self.client.post(
             reverse("analysis:api_chat"),

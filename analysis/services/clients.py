@@ -69,6 +69,7 @@ class BaseAIClient(abc.ABC):
         conversation: Sequence[dict[str, str]],
         message: str,
         metadata: VideoMetadata | None = None,
+        analysis: dict[str, Any] | None = None,
     ) -> str:
         """Handle conversational follow-up prompts for a video analysis."""
 
@@ -137,16 +138,32 @@ class MockAIClient(BaseAIClient):
         conversation: Sequence[dict[str, str]],
         message: str,
         metadata: VideoMetadata | None = None,
+        analysis: dict[str, Any] | None = None,
     ) -> str:  # noqa: D401
         del url  # Mock response does not use URL context.
         context_hint = objectives or "general performance improvements"
         latest_exchange = conversation[-1]["content"] if conversation else ""
         metadata_hint = f" '{metadata.title}'" if metadata and metadata.title else ""
-        return (
+        highlight_hint = ""
+        if analysis and isinstance(analysis, dict):
+            highlights = analysis.get("highlights")
+            if isinstance(highlights, list) and highlights:
+                highlight_hint = f" Key highlight: {str(highlights[0]).strip()}"
+
+            recommendations = analysis.get("recommendations")
+            if isinstance(recommendations, list) and recommendations:
+                highlight_hint += (
+                    f" Suggested next move: {str(recommendations[0]).strip()}"
+                )
+
+        response = (
             f"On {platform.capitalize()}, keep iterating on hooks and clarity. "
             f"Focus on {context_hint}{metadata_hint}. In response to '{message}', "
-            f"double down on high-signal experiments. {latest_exchange}".strip()
-        )
+            f"double down on high-signal experiments. {latest_exchange}"
+        ).strip()
+        if highlight_hint:
+            response += highlight_hint
+        return response
 
 
 class GeminiAIClient(BaseAIClient):
@@ -249,6 +266,7 @@ class GeminiAIClient(BaseAIClient):
         conversation: Sequence[dict[str, str]],
         message: str,
         metadata: VideoMetadata | None = None,
+        analysis: dict[str, Any] | None = None,
     ) -> str:
         prompt = self._build_follow_up_prompt(
             platform=platform,
@@ -257,6 +275,7 @@ class GeminiAIClient(BaseAIClient):
             conversation=conversation,
             message=message,
             metadata=metadata,
+            analysis=analysis,
         )
         attempt = 0
         max_tokens = self.follow_up_max_output_tokens
@@ -567,6 +586,7 @@ class GeminiAIClient(BaseAIClient):
         conversation: Sequence[dict[str, str]],
         message: str,
         metadata: VideoMetadata | None,
+        analysis: dict[str, Any] | None,
     ) -> str:
         objectives_text = objectives.strip() or "Drive higher engagement and conversions."
         header = [
@@ -582,6 +602,60 @@ class GeminiAIClient(BaseAIClient):
         if metadata_fragment:
             header.append("Video context:")
             header.append(metadata_fragment)
+
+        if analysis:
+            summary_lines: list[str] = []
+            highlights = analysis.get("highlights") if isinstance(analysis, dict) else None
+            recommendations = analysis.get("recommendations") if isinstance(analysis, dict) else None
+            confidence = analysis.get("confidence") if isinstance(analysis, dict) else None
+
+            def _stringify(items: Any) -> list[str]:
+                values: list[str] = []
+                if isinstance(items, (list, tuple)):
+                    for entry in items[:4]:
+                        text: str | None = None
+                        if isinstance(entry, dict):
+                            for key in (
+                                "insight",
+                                "action",
+                                "idea",
+                                "hypothesis",
+                                "summary",
+                            ):
+                                raw = entry.get(key)
+                                if raw:
+                                    text = str(raw).strip()
+                                    if text:
+                                        break
+                            if not text:
+                                text = "; ".join(
+                                    str(value).strip()
+                                    for value in entry.values()
+                                    if str(value).strip()
+                                )
+                        else:
+                            text = str(entry).strip()
+                        if text:
+                            values.append(text)
+                elif isinstance(items, str):
+                    value = items.strip()
+                    if value:
+                        values.append(value)
+                return values
+
+            highlight_lines = _stringify(highlights)
+            recommendation_lines = _stringify(recommendations)
+
+            if highlight_lines:
+                summary_lines.append("Recent highlights: " + "; ".join(highlight_lines))
+            if recommendation_lines:
+                summary_lines.append("Recommended actions: " + "; ".join(recommendation_lines))
+            if isinstance(confidence, (int, float)):
+                summary_lines.append(f"Model confidence: {float(confidence):.2f}")
+
+            if summary_lines:
+                header.append("Latest AI analysis summary:")
+                header.extend(summary_lines)
 
         if conversation:
             header.append("Context from earlier messages:")

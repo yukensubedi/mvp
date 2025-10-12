@@ -176,12 +176,17 @@ def run_follow_up_api(request: HttpRequest) -> JsonResponse:
     if not isinstance(history, list):
         history = []
 
+    analysis = data.get("analysis") if isinstance(data, dict) else None
+    if not isinstance(analysis, dict):
+        analysis = None
+
     try:
         response_text = asyncio.run(
             _run_follow_up(
                 form,
                 history=history,
                 message=message,
+                analysis=analysis,
             )
         )
     except AnalysisError as exc:
@@ -239,6 +244,7 @@ async def _run_follow_up(
     *,
     history: list[dict[str, str]],
     message: str,
+    analysis: dict[str, object] | None,
 ) -> str:
     client = get_ai_client()
     objectives = form.cleaned_data.get("objectives", "")
@@ -262,6 +268,7 @@ async def _run_follow_up(
         conversation=conversation,
         message=message,
         metadata=metadata,
+        analysis=analysis,
     )
 
 
