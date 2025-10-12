@@ -263,7 +263,6 @@
             if (!fromNode || !toNode) {
                 return null;
             }
-            this._removeConnectionsTo(toId);
             const path = this._createPath(false);
             path.dataset.from = fromId;
             path.dataset.to = toId;
@@ -275,6 +274,8 @@
                 }
             });
             this.connections.push({ from: fromId, to: toId, path });
+            path.classList.add("is-active");
+            window.setTimeout(() => path.classList.remove("is-active"), 600);
             this._refreshPortStates();
             this.updateConnections();
             const cached = this.cachedPayloads.get(fromId);

@@ -24,7 +24,7 @@
                 <span class="navbar-text text-center text-lg-start">AI Optimization Studio for High-Performing Video</span>
                 {% if user.is_authenticated %}
                     <div class="dropdown">
-                        <button class="btn btn-sm btn-outline-light dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                             {{ user.get_full_name|default:user.username }}
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end">
@@ -46,7 +46,7 @@
                         </ul>
                     </div>
                 {% else %}
-                    <a class="btn btn-sm btn-outline-light" href="{% url 'accounts:login' %}">Sign in</a>
+                    <a class="btn btn-sm btn-primary" href="{% url 'accounts:login' %}">Sign in</a>
                 {% endif %}
             </div>
         </div>

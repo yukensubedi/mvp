@@ -286,7 +286,7 @@ class GeminiAIClient(BaseAIClient):
                     self._model.generate_content,
                     prompt,
                     generation_config={
-                        "temperature": 0.2,
+                        "temperature": 0.35,
                         "top_p": 0.9,
                         "top_k": 32,
                         "max_output_tokens": max_tokens,
@@ -372,38 +372,76 @@ class GeminiAIClient(BaseAIClient):
         except json.JSONDecodeError:
             return content
 
-        takeaways = payload.get("takeaways")
-        if not isinstance(takeaways, list):
-            return content
-
         lines: list[str] = []
-        for item in takeaways:
-            if not isinstance(item, dict):
-                text = str(item).strip()
-                if text:
-                    lines.append(f"• {text}")
-                continue
 
-            idea = str(item.get("idea", "")).strip()
-            why = str(item.get("why_it_matters", "")).strip()
-            next_step = str(item.get("next_step", "")).strip()
+        answer = payload.get("answer")
+        if isinstance(answer, str) and answer.strip():
+            lines.append(answer.strip())
 
-            summary_parts: list[str] = []
-            if idea:
-                summary_parts.append(idea)
-            detail_parts = []
-            if why:
-                detail_parts.append(f"Why: {why}")
-            if next_step:
-                detail_parts.append(f"Next: {next_step}")
-            if detail_parts:
-                summary_parts.append("; ".join(detail_parts))
-            if summary_parts:
-                lines.append("• " + " — ".join(summary_parts))
+        def _summarise_collection(
+            items: Any,
+            *,
+            prefix: str,
+            key_order: tuple[str, ...],
+        ) -> None:
+            if not isinstance(items, (list, tuple)):
+                return
+            for entry in items:
+                if isinstance(entry, str):
+                    text = entry.strip()
+                    if text:
+                        lines.append(f"• {prefix}{text}")
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                parts: list[str] = []
+                for key in key_order:
+                    value = entry.get(key)
+                    if value:
+                        text = str(value).strip()
+                        if text:
+                            parts.append(text)
+                if parts:
+                    lines.append(f"• {prefix}{' — '.join(parts)}")
 
-        if lines:
-            return "\n".join(lines)
-        return content
+        _summarise_collection(
+            payload.get("supporting_points"),
+            prefix="Insight: ",
+            key_order=("insight", "evidence", "metric", "source"),
+        )
+        _summarise_collection(
+            payload.get("next_steps"),
+            prefix="Action: ",
+            key_order=("action", "why", "expected_outcome", "metric"),
+        )
+
+        if not lines:
+            takeaways = payload.get("takeaways")
+            if isinstance(takeaways, list):
+                for item in takeaways:
+                    if isinstance(item, dict):
+                        idea = str(item.get("idea", "")).strip()
+                        why = str(item.get("why_it_matters", "")).strip()
+                        next_step = str(item.get("next_step", "")).strip()
+
+                        summary_parts: list[str] = []
+                        if idea:
+                            summary_parts.append(idea)
+                        detail_parts = []
+                        if why:
+                            detail_parts.append(f"Why: {why}")
+                        if next_step:
+                            detail_parts.append(f"Next: {next_step}")
+                        if detail_parts:
+                            summary_parts.append("; ".join(detail_parts))
+                        if summary_parts:
+                            lines.append("• " + " — ".join(summary_parts))
+                    else:
+                        text = str(item).strip()
+                        if text:
+                            lines.append(f"• {text}")
+
+        return "\n".join(lines) if lines else content
 
     def _extract_text_blob(self, response: Any) -> str:
         value_error: Exception | None = None
@@ -668,7 +706,14 @@ class GeminiAIClient(BaseAIClient):
 
         header.append(f"User question: {message.strip()}")
         header.append(
-            "Answer as a trusted growth partner. Deliver outcomes-first advice with data-driven rationale."
+            "Respond with JSON using the keys `answer`, `supporting_points`, and `next_steps`."
+            " `answer` must be 2-3 sentences that directly address the user question using video specifics."
+            " `supporting_points` should be an array summarising concrete evidence from the latest analysis or metadata."
+            " `next_steps` should be an array of rapid experiments or actions with clear rationale."
+            " Avoid repeating prior assistant messages verbatim and cite creator/title details when available."
+        )
+        header.append(
+            "Do not include Markdown fences or additional commentary outside the JSON payload."
         )
 
         return "\n".join(header)

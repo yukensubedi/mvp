@@ -29,6 +29,10 @@
             </div>
         </div>
     </header>
+    <div class="whiteboard-hint">
+        <span class="whiteboard-hint-badge">Tip</span>
+        <span>Drag blocks anywhere, connect any ports you need, double-click a line to remove it, or Ctrl/Cmd+click an input to detach.</span>
+    </div>
     <div class="whiteboard-body">
         <aside class="whiteboard-sidebar">
             {% if messages %}
@@ -135,7 +139,7 @@
                         </div>
                     </div>
                     <div class="node-body" data-role="insight-body">
-                        <div class="insight-placeholder" data-role="insight-placeholder">Connect the video block to stream insights.</div>
+                        <div class="insight-placeholder" data-role="insight-placeholder">Connect one or more video outputs to stream insights.</div>
                         <div class="insight-content d-none" data-role="insight-content">
                             <div class="insight-metadata small text-muted mb-2" data-role="video-summary"></div>
                             <div class="insight-section">
@@ -163,7 +167,7 @@
                     </div>
                     <div class="node-body">
                         <div class="chat-window" data-role="chat-window">
-                            <div class="chat-placeholder" data-role="chat-placeholder">Connect to Gemini insights to enable the chat.</div>
+                            <div class="chat-placeholder" data-role="chat-placeholder">Wire in the video or insights block to unlock contextual Gemini chat.</div>
                         </div>
                         <form class="chat-form" data-role="chat-form">
                             <input type="text" class="form-control form-control-sm" placeholder="Ask about the video..." data-role="chat-input" disabled>

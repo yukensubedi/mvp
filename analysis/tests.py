@@ -263,3 +263,26 @@ class GeminiClientParsingTests(TestCase):
         self.assertIn("Why: Keeps autoplay viewers from skipping", formatted)
         self.assertIn("Next: Storyboard two alt hooks by tomorrow", formatted)
         self.assertIn("Consider pitching the B-roll loop", formatted)
+
+    def test_format_takeaways_handles_answer_payload(self) -> None:
+        payload = {
+            "answer": "The video introduces the product through a fast-paced creator voiceover and trending b-roll.",
+            "supporting_points": [
+                {
+                    "insight": "Hook references the product by name within 2 seconds",
+                    "metric": "Retention holds +12% vs channel baseline",
+                }
+            ],
+            "next_steps": [
+                {
+                    "action": "Test an on-screen CTA by 0:08",
+                    "why": "Viewers start to drop after the pricing reveal",
+                }
+            ],
+        }
+
+        formatted = self.client_instance._format_takeaways(json.dumps(payload))
+
+        self.assertIn("The video introduces the product", formatted)
+        self.assertIn("Insight:", formatted)
+        self.assertIn("Action:", formatted)

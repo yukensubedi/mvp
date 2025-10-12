@@ -1,37 +1,47 @@
 :root {
-    --app-bg: #0f172a;
-    --panel-bg: rgba(15, 23, 42, 0.65);
-    --panel-border: rgba(148, 163, 184, 0.2);
-    --canvas-bg-start: rgba(30, 64, 175, 0.35);
-    --canvas-bg-end: rgba(13, 148, 136, 0.25);
-    --card-bg: rgba(15, 23, 42, 0.92);
-    --card-border: rgba(148, 163, 184, 0.2);
-    --card-shadow: 0 28px 50px rgba(15, 23, 42, 0.45);
-    --accent: #38bdf8;
-    --accent-strong: #0ea5e9;
-    --accent-soft: rgba(56, 189, 248, 0.35);
-    --text-primary: #f8fafc;
-    --text-muted: #cbd5f5;
+    --app-bg: #f4f6fb;
+    --panel-bg: rgba(255, 255, 255, 0.85);
+    --panel-border: rgba(15, 23, 42, 0.08);
+    --canvas-bg-start: rgba(59, 130, 246, 0.16);
+    --canvas-bg-end: rgba(16, 185, 129, 0.14);
+    --card-bg: rgba(255, 255, 255, 0.95);
+    --card-border: rgba(15, 23, 42, 0.08);
+    --card-shadow: 0 24px 45px rgba(15, 23, 42, 0.12);
+    --accent: #2563eb;
+    --accent-strong: #1d4ed8;
+    --accent-soft: rgba(37, 99, 235, 0.18);
+    --text-primary: #0f172a;
+    --text-muted: #475569;
     --grid-size: 20px;
 }
 
 body.app-body {
     font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background: radial-gradient(circle at 20% 20%, rgba(14, 116, 144, 0.3), transparent 55%),
-        radial-gradient(circle at 80% 0%, rgba(37, 99, 235, 0.25), transparent 60%),
+    background:
+        radial-gradient(circle at 15% 20%, rgba(59, 130, 246, 0.12), transparent 55%),
+        radial-gradient(circle at 80% 0%, rgba(16, 185, 129, 0.12), transparent 60%),
         var(--app-bg);
     color: var(--text-primary);
     min-height: 100vh;
 }
 
 .app-navbar {
-    background: rgba(15, 23, 42, 0.9);
-    backdrop-filter: blur(18px);
-    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    color: var(--text-primary);
+}
+
+.app-navbar .navbar-brand,
+.app-navbar .navbar-text,
+.app-navbar .nav-link,
+.app-navbar .dropdown-item-text {
+    color: var(--text-primary);
 }
 
 .app-footer {
-    background: rgba(15, 23, 42, 0.82);
+    background: rgba(255, 255, 255, 0.92);
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
     color: var(--text-muted);
 }
 
@@ -258,15 +268,15 @@ body.app-body {
     background: var(--card-bg);
     border: 1px solid var(--card-border);
     box-shadow: var(--card-shadow);
-    color: var(--text-muted);
+    color: var(--text-primary);
     backdrop-filter: blur(18px);
     transition: transform 0.2s ease, border 0.2s ease, box-shadow 0.2s ease;
 }
 
 .board-node.is-dragging,
 .board-node.is-focused {
-    border-color: rgba(56, 189, 248, 0.55);
-    box-shadow: 0 28px 60px rgba(14, 165, 233, 0.35);
+    border-color: rgba(37, 99, 235, 0.35);
+    box-shadow: 0 28px 60px rgba(37, 99, 235, 0.2);
     transform: translate3d(0, 0, 0) scale(1.01);
 }
 
@@ -462,14 +472,14 @@ body.app-body {
 .chat-bubble {
     border-radius: 14px;
     padding: 0.65rem 0.85rem;
-    background: rgba(56, 189, 248, 0.15);
-    color: var(--text-primary);
+    background: #eff6ff;
+    color: #1e3a8a;
     font-size: 0.88rem;
     line-height: 1.45;
 }
 
 .chat-bubble.is-user {
-    background: rgba(59, 130, 246, 0.35);
+    background: #e0f2fe;
     align-self: flex-end;
 }
 
@@ -481,14 +491,14 @@ body.app-body {
 }
 
 .chat-input input[type="text"] {
-    background: rgba(15, 23, 42, 0.8);
-    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: #ffffff;
+    border: 1px solid #cbd5f5;
     color: var(--text-primary);
 }
 
 .chat-input input[type="text"]:focus {
-    border-color: rgba(56, 189, 248, 0.8);
-    box-shadow: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
     color: var(--text-primary);
 }
 
@@ -511,8 +521,8 @@ body.app-body {
     gap: 0.25rem;
     padding: 0.85rem;
     border-radius: 16px;
-    background: rgba(30, 41, 59, 0.5);
-    border: 1px solid rgba(148, 163, 184, 0.15);
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
 }
 
 .empty-hint {
@@ -532,20 +542,20 @@ body.app-body {
 .toast-message {
     padding: 0.75rem 1rem;
     border-radius: 14px;
-    background: rgba(15, 23, 42, 0.9);
-    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
     color: var(--text-primary);
     min-width: 240px;
-    box-shadow: 0 18px 45px rgba(15, 23, 42, 0.5);
+    box-shadow: 0 18px 40px rgba(148, 163, 184, 0.35);
     transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 .toast-message.is-success {
-    border-color: rgba(16, 185, 129, 0.65);
+    border-color: rgba(16, 185, 129, 0.45);
 }
 
 .toast-message.is-error {
-    border-color: rgba(248, 113, 113, 0.65);
+    border-color: rgba(248, 113, 113, 0.55);
 }
 
 .toast-message.fade-out {
@@ -630,6 +640,27 @@ body.app-body {
     background: #ffffff;
     border-bottom: 1px solid #e2e8f0;
     box-shadow: 0 12px 40px -28px rgba(15, 23, 42, 0.35);
+}
+
+.whiteboard-hint {
+    margin: 0 clamp(2rem, 6vw, 4rem) 1.5rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.85rem 1.1rem;
+    background: #eef2ff;
+    border: 1px solid #dbeafe;
+    border-radius: 14px;
+    color: #3730a3;
+    font-size: 0.9rem;
+}
+
+.whiteboard-hint-badge {
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 600;
+    color: #1d4ed8;
 }
 
 .whiteboard-header-copy h1 {
@@ -856,9 +887,9 @@ body.app-body {
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    border: 2px solid #2563eb;
+    border: 2px solid rgba(37, 99, 235, 0.25);
     background: #ffffff;
-    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
     z-index: 10;
     cursor: crosshair;
     transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
@@ -872,16 +903,17 @@ body.app-body {
 .node-port--output {
     right: -8px;
     top: calc(50% - 8px);
-    border-color: #4f46e5;
-    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12);
+    border-color: rgba(99, 102, 241, 0.45);
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.16);
 }
 
 .node-port.is-hover,
 .node-port.is-active,
 .node-port.is-linked {
-    background: #4f46e5;
-    transform: scale(1.15);
-    box-shadow: 0 0 0 6px rgba(79, 70, 229, 0.18);
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+    transform: scale(1.18);
+    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.24);
 }
 
 
@@ -890,7 +922,7 @@ body.app-body {
     inset: 0;
     pointer-events: none;
     overflow: visible;
-    color: #4f46e5;
+    color: rgba(15, 23, 42, 0.2);
 }
 
 .board-connection {
@@ -899,18 +931,31 @@ body.app-body {
     stroke-width: 3;
     stroke-linecap: round;
     pointer-events: stroke;
-    filter: drop-shadow(0 4px 12px rgba(79, 70, 229, 0.25));
+    filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.12));
     transition: color 0.2s ease, stroke-width 0.2s ease;
 }
 
-.board-connection:hover {
-    color: #38bdf8;
+.board-connection:hover,
+.board-connection.is-active {
+    color: var(--accent);
     stroke-width: 3.4;
 }
 
 .board-connection.is-pending {
     stroke-dasharray: 6 6;
     stroke-opacity: 0.65;
+}
+
+.board-connection[data-from="video-source"] {
+    color: #0ea5e9;
+}
+
+.board-connection[data-from="gemini-insights"] {
+    color: #6366f1;
+}
+
+.board-connection[data-from="conversation-hub"] {
+    color: #f97316;
 }
 
 .whiteboard-canvas.is-connecting {
