@@ -64,6 +64,33 @@
             </div>
         </aside>
         <main class="whiteboard-surface" aria-label="Analysis canvas">
+            <div class="whiteboard-toolbar" role="toolbar" data-role="board-actions">
+                <div class="whiteboard-toolbar-group">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-action="reset-layout">
+                        Reset layout
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-action="clear-connections">
+                        Clear links
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" data-action="restore-default">
+                        Restore default flow
+                    </button>
+                </div>
+                <div class="whiteboard-toolbar-group whiteboard-toolbar-group--status">
+                    <span class="toolbar-pill">
+                        <span class="toolbar-indicator toolbar-indicator--video"></span>
+                        Video output
+                    </span>
+                    <span class="toolbar-pill">
+                        <span class="toolbar-indicator toolbar-indicator--insight"></span>
+                        Insights stream
+                    </span>
+                    <span class="toolbar-pill">
+                        <span class="toolbar-indicator toolbar-indicator--chat"></span>
+                        Gemini chat
+                    </span>
+                </div>
+            </div>
             <svg class="whiteboard-connections" id="connectionLayer" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                 <defs>
                     <marker
@@ -81,7 +108,7 @@
                 <g data-role="connections"></g>
             </svg>
             <div class="whiteboard-canvas" id="whiteboardCanvas" data-analyze-url="{% url 'analysis:api_analyze' %}" data-chat-url="{% url 'analysis:api_chat' %}">
-                <div class="board-node" data-node-id="video-source" data-node-type="video" style="left: 80px; top: 140px;">
+                <div class="board-node" data-node-id="video-source" data-node-type="video" data-initial-x="80" data-initial-y="140" style="left: 80px; top: 140px;">
                     <button type="button" class="node-port node-port--input" data-port="input" aria-label="Video input port"></button>
                     <button type="button" class="node-port node-port--output" data-port="output" aria-label="Video output port"></button>
                     <div class="node-header">
@@ -129,7 +156,7 @@
                     </div>
                 </div>
 
-                <div class="board-node" data-node-id="gemini-insights" data-node-type="insights" style="left: 520px; top: 120px;">
+                <div class="board-node" data-node-id="gemini-insights" data-node-type="insights" data-initial-x="520" data-initial-y="120" style="left: 520px; top: 120px;">
                     <button type="button" class="node-port node-port--input" data-port="input" aria-label="Gemini input port"></button>
                     <button type="button" class="node-port node-port--output" data-port="output" aria-label="Gemini output port"></button>
                     <div class="node-header">
@@ -156,7 +183,7 @@
                     </div>
                 </div>
 
-                <div class="board-node" data-node-id="conversation-hub" data-node-type="chat" style="left: 520px; top: 360px;">
+                <div class="board-node" data-node-id="conversation-hub" data-node-type="chat" data-initial-x="520" data-initial-y="360" style="left: 520px; top: 360px;">
                     <button type="button" class="node-port node-port--input" data-port="input" aria-label="Chat input port"></button>
                     <button type="button" class="node-port node-port--output" data-port="output" aria-label="Chat output port"></button>
                     <div class="node-header">
@@ -176,6 +203,20 @@
                     </div>
                 </div>
             </div>
+            <ul class="whiteboard-legend" role="list">
+                <li class="whiteboard-legend-item">
+                    <span class="legend-swatch legend-swatch--video"></span>
+                    Video analysis
+                </li>
+                <li class="whiteboard-legend-item">
+                    <span class="legend-swatch legend-swatch--insight"></span>
+                    Gemini insights
+                </li>
+                <li class="whiteboard-legend-item">
+                    <span class="legend-swatch legend-swatch--chat"></span>
+                    Chat conversations
+                </li>
+            </ul>
         </main>
     </div>
 </div>

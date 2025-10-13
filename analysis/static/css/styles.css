@@ -10,6 +10,9 @@
     --accent: #2563eb;
     --accent-strong: #1d4ed8;
     --accent-soft: rgba(37, 99, 235, 0.18);
+    --connector-video: #0ea5e9;
+    --connector-insight: #6366f1;
+    --connector-chat: #f97316;
     --text-primary: #0f172a;
     --text-muted: #475569;
     --grid-size: 20px;
@@ -1006,23 +1009,164 @@ body.app-body {
 .whiteboard-surface {
     position: relative;
     flex: 1;
-    padding: 2.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 2rem clamp(1.5rem, 4vw, 2.75rem);
     min-height: 720px;
-    background: radial-gradient(circle at 20% 20%, rgba(191, 219, 254, 0.2), transparent 60%),
-        radial-gradient(circle at 80% 30%, rgba(186, 230, 253, 0.18), transparent 65%),
-        #eff6ff;
+    background: radial-gradient(circle at 20% 20%, rgba(191, 219, 254, 0.22), transparent 60%),
+        radial-gradient(circle at 82% 28%, rgba(186, 230, 253, 0.22), transparent 65%),
+        linear-gradient(180deg, #f8fbff 0%, #eef4ff 100%);
+}
+
+.whiteboard-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    padding: 0.85rem 1.25rem;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    box-shadow: 0 18px 44px -36px rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(14px);
+}
+
+.whiteboard-toolbar-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.whiteboard-toolbar-group .btn {
+    border-radius: 999px;
+    padding: 0.35rem 1.1rem;
+    font-weight: 500;
+}
+
+.whiteboard-toolbar-group .btn.btn-outline-secondary {
+    border-color: rgba(148, 163, 184, 0.45);
+    color: #1f2937;
+    background: rgba(248, 250, 252, 0.9);
+}
+
+.whiteboard-toolbar-group .btn.btn-outline-secondary:hover,
+.whiteboard-toolbar-group .btn.btn-outline-secondary:focus {
+    background: rgba(226, 232, 240, 0.9);
+    border-color: rgba(148, 163, 184, 0.7);
+    color: #0f172a;
+}
+
+.toolbar-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border-radius: 999px;
+    padding: 0.35rem 0.95rem;
+    background: rgba(15, 23, 42, 0.05);
+    color: #1f2937;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.whiteboard-toolbar-group--status {
+    justify-content: flex-end;
+    flex: 1;
+    gap: 0.65rem;
+}
+
+.toolbar-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    box-shadow: 0 0 0 4px rgba(15, 23, 42, 0.08);
+}
+
+.toolbar-indicator--video {
+    background: var(--connector-video);
+}
+
+.toolbar-indicator--insight {
+    background: var(--connector-insight);
+}
+
+.toolbar-indicator--chat {
+    background: var(--connector-chat);
 }
 
 .whiteboard-canvas {
     position: relative;
+    flex: 1;
     width: 100%;
-    height: 100%;
     min-height: 640px;
-    border-radius: 18px;
-    border: 1px solid #bfdbfe;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.88), rgba(248, 250, 252, 0.88));
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), 0 35px 80px -60px rgba(15, 23, 42, 0.75);
+    border-radius: 22px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(248, 250, 252, 0.92));
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 35px 80px -58px rgba(15, 23, 42, 0.55);
     overflow: hidden;
+}
+
+.whiteboard-canvas::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(
+            to right,
+            rgba(148, 163, 184, 0.16) 1px,
+            transparent 1px
+        ),
+        linear-gradient(
+            to bottom,
+            rgba(148, 163, 184, 0.16) 1px,
+            transparent 1px
+        );
+    background-size: 32px 32px;
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.whiteboard-legend {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 0;
+    padding: 0.35rem 0.85rem;
+    list-style: none;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    box-shadow: 0 18px 36px -32px rgba(15, 23, 42, 0.6);
+    align-self: flex-end;
+}
+
+.whiteboard-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.78rem;
+    color: #1f2937;
+}
+
+.legend-swatch {
+    width: 18px;
+    height: 6px;
+    border-radius: 999px;
+    display: inline-block;
+}
+
+.legend-swatch--video {
+    background: var(--connector-video);
+}
+
+.legend-swatch--insight {
+    background: var(--connector-insight);
+}
+
+.legend-swatch--chat {
+    background: var(--connector-chat);
 }
 
 .board-node {
@@ -1142,15 +1286,15 @@ body.app-body {
 }
 
 .board-connection[data-from="video-source"] {
-    color: #0ea5e9;
+    color: var(--connector-video);
 }
 
 .board-connection[data-from="gemini-insights"] {
-    color: #6366f1;
+    color: var(--connector-insight);
 }
 
 .board-connection[data-from="conversation-hub"] {
-    color: #f97316;
+    color: var(--connector-chat);
 }
 
 .whiteboard-canvas.is-connecting {
@@ -1351,5 +1495,20 @@ body.app-body {
 
     .board-node {
         width: min(300px, 90vw);
+    }
+
+    .whiteboard-toolbar {
+        padding: 1rem;
+    }
+
+    .whiteboard-toolbar-group--status {
+        justify-content: flex-start;
+    }
+
+    .whiteboard-legend {
+        align-self: stretch;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        row-gap: 0.5rem;
     }
 }

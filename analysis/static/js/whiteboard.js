@@ -73,6 +73,7 @@
             this.hoverTarget = null;
             this.activeOutput = null;
             this.cachedPayloads = new Map();
+            this.defaultConnections = [];
             this.endpoints = {
                 analyze: this.canvas.dataset.analyzeUrl,
                 chat: this.canvas.dataset.chatUrl,
@@ -133,8 +134,12 @@
             this.renderMetrics();
             this.renderHistory();
 
-            this.createConnection("video-source", "gemini-insights");
-            this.createConnection("gemini-insights", "conversation-hub");
+            this.defaultConnections = [
+                { from: "video-source", to: "gemini-insights" },
+                { from: "gemini-insights", to: "conversation-hub" },
+            ];
+            this.seedDefaultConnections();
+            this.setupToolbar();
             this.updateConnections();
 
             const initial = readJSON("initial-analysis", null);
@@ -165,6 +170,67 @@
                 element.removeEventListener("scroll", this._handleScroll);
             });
             this.scrollContainers = [];
+        }
+
+        setupToolbar() {
+            const toolbar = document.querySelector('[data-role="board-actions"]');
+            if (!toolbar) {
+                return;
+            }
+            const bind = (action, handler) => {
+                const button = toolbar.querySelector(`[data-action="${action}"]`);
+                if (!button) {
+                    return;
+                }
+                button.addEventListener("click", (event) => {
+                    event.preventDefault();
+                    handler();
+                });
+            };
+            bind("reset-layout", () => {
+                this.resetLayout();
+                this.showToast("info", "Layout reset to its starting positions.");
+            });
+            bind("clear-connections", () => {
+                this.clearConnections();
+                this.showToast("warning", "All connections removed.");
+            });
+            bind("restore-default", () => {
+                this.restoreDefaultFlow();
+            });
+        }
+
+        seedDefaultConnections() {
+            this.defaultConnections.forEach((link) => {
+                this.createConnection(link.from, link.to);
+            });
+        }
+
+        clearConnections() {
+            if (this.pendingConnection) {
+                this.cancelPendingConnection();
+            }
+            this.connections.forEach((connection) => connection.path.remove());
+            this.connections = [];
+            this._refreshPortStates();
+            this.updateConnections();
+        }
+
+        resetLayout() {
+            this.nodes.forEach((node) => {
+                if (typeof node.resetPosition === "function") {
+                    node.resetPosition();
+                }
+            });
+            this.updateConnections();
+        }
+
+        restoreDefaultFlow() {
+            this.resetLayout();
+            this.clearConnections();
+            this.seedDefaultConnections();
+            this.updateConnections();
+            this.showToast("success", "Default analysis flow restored.");
         }
 
         updateSvgSize() {
@@ -558,6 +624,16 @@
             this.header = element.querySelector(".node-header");
             this.dragging = false;
             this.dragOffset = { x: 0, y: 0 };
+            const parsePosition = (value, fallback) => {
+                const parsed = Number.parseFloat(value);
+                return Number.isFinite(parsed) ? parsed : fallback;
+            };
+            const fallbackLeft = Number.isFinite(element.offsetLeft) ? element.offsetLeft : 0;
+            const fallbackTop = Number.isFinite(element.offsetTop) ? element.offsetTop : 0;
+            this.initialPosition = {
+                x: parsePosition(element.dataset.initialX ?? element.style.left, fallbackLeft),
+                y: parsePosition(element.dataset.initialY ?? element.style.top, fallbackTop),
+            };
             this._onDragMove = (event) => this._handleDragMove(event);
             this._onDragEnd = (event) => this._handleDragEnd(event);
 
@@ -647,6 +723,15 @@
 
         receive() {
             return undefined;
+        }
+
+        resetPosition() {
+            if (Number.isFinite(this.initialPosition.x)) {
+                this.element.style.left = `${this.initialPosition.x}px`;
+            }
+            if (Number.isFinite(this.initialPosition.y)) {
+                this.element.style.top = `${this.initialPosition.y}px`;
+            }
         }
     }
 
