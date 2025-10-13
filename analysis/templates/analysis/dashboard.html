@@ -8,30 +8,31 @@
 
 {% block content %}
 <div class="whiteboard-app">
-    <header class="whiteboard-header">
-        <div class="whiteboard-header-copy">
-            <h1 class="mb-1">Strategy whiteboard</h1>
-            <p class="mb-0 text-muted">Link your video inputs to Gemini insights and conversations to design a repeatable optimisation flow.</p>
+    <header class="whiteboard-hero">
+        <div class="hero-copy">
+            <span class="hero-kicker">Fluints canvas</span>
+            <h1>Create production-grade video playbooks in minutes</h1>
+            <p class="hero-subtitle">Drop your source video, wire Gemini insights, and chat through experiments without leaving the board.</p>
         </div>
-        <div class="whiteboard-metrics" role="list">
-            <div class="metric-card" role="listitem">
-                <span class="metric-label">Runs</span>
-                <span class="metric-value" data-role="metric-total">{{ metrics.total_runs }}</span>
+        <div class="hero-metrics" role="list">
+            <div class="hero-metric" role="listitem">
+                <span class="hero-metric-label">Total runs</span>
+                <span class="hero-metric-value" data-role="metric-total">{{ metrics.total_runs }}</span>
             </div>
-            <div class="metric-card" role="listitem">
-                <span class="metric-label">Avg confidence</span>
-                <span class="metric-value" data-role="metric-confidence">{{ metrics.avg_confidence|floatformat:2 }}</span>
+            <div class="hero-metric" role="listitem">
+                <span class="hero-metric-label">Avg confidence</span>
+                <span class="hero-metric-value" data-role="metric-confidence">{{ metrics.avg_confidence|floatformat:2 }}</span>
             </div>
-            <div class="metric-card" role="listitem">
-                <span class="metric-label">Top platform</span>
-                <span class="metric-value" data-role="metric-platform">{{ metrics.top_platform.label }}</span>
-                <span class="metric-hint" data-role="metric-platform-count">{{ metrics.top_platform.count }} recent runs</span>
+            <div class="hero-metric" role="listitem">
+                <span class="hero-metric-label">Top platform</span>
+                <span class="hero-metric-value" data-role="metric-platform">{{ metrics.top_platform.label }}</span>
+                <span class="hero-metric-sub" data-role="metric-platform-count">{{ metrics.top_platform.count }} recent runs</span>
             </div>
         </div>
     </header>
     <div class="whiteboard-hint">
-        <span class="whiteboard-hint-badge">Tip</span>
-        <span>Drag blocks anywhere, connect any ports you need, double-click a line to remove it, or Ctrl/Cmd+click an input to detach.</span>
+        <span class="whiteboard-hint-badge">How to</span>
+        <span>Drag blocks onto the canvas, connect any ports, double-click a wire to remove it, and Ctrl/Cmd-click an input to detach.</span>
     </div>
     <div class="whiteboard-body">
         <aside class="whiteboard-sidebar">
