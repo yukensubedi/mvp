@@ -17,10 +17,10 @@
     <div class="container-xxl nav-shell {% block nav_container_class %}{% endblock %}">
         <div class="nav-branding order-0">
             <a class="navbar-brand" href="{% url 'analysis:dashboard' %}">
-                <span class="app-logo-dot"></span>
+                <span class="app-logo-dot" aria-hidden="true"></span>
                 <div class="nav-branding-copy">
                     <span class="navbar-brand-text fw-semibold">Fluints</span>
-                    <span class="brand-tagline">Video intelligence workspace</span>
+                    <span class="brand-pill">Creator canvas</span>
                 </div>
             </a>
         </div>
@@ -79,10 +79,10 @@
     <div class="container-xxl {% block footer_container_class %}{% endblock %}">
         <div class="footer-shell">
             <div class="footer-brand">
-                <span class="app-logo-dot app-logo-dot-sm"></span>
+                <span class="app-logo-dot app-logo-dot-sm" aria-hidden="true"></span>
                 <div>
                     <span class="footer-title">Fluints</span>
-                    <p class="footer-copy mb-0">Video storytelling intelligence for modern growth teams.</p>
+                    <p class="footer-copy mb-0">Precision-grade video intelligence for modern teams.</p>
                 </div>
             </div>
             <div class="footer-links">
@@ -92,8 +92,8 @@
             </div>
         </div>
         <div class="footer-meta">
-            <small>© {{ year|default:2024 }} Fluints. Built for creators, editors, and marketing leads.</small>
-            <small class="text-muted">Crafted with care in the Fluints lab.</small>
+            <small>© {{ year|default:2024 }} Fluints. Crafted for creators, editors, and growth leads.</small>
+            <small class="text-muted">Made with care in the Fluints lab.</small>
         </div>
     </div>
 </footer>
