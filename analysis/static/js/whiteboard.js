@@ -555,18 +555,9 @@
         }
 
         renderHistory() {
-            let container = document.querySelector('[data-role="history-list"]');
+            const container = document.querySelector('[data-role="history-list"]');
             if (!container) {
-                const sidebarSections = document.querySelectorAll(".whiteboard-sidebar .sidebar-section");
-                const targetSection = sidebarSections[sidebarSections.length - 1];
-                if (!targetSection) {
-                    return;
-                }
-                targetSection.querySelectorAll("p.text-muted").forEach((element) => element.remove());
-                container = document.createElement("div");
-                container.className = "history-list";
-                container.dataset.role = "history-list";
-                targetSection.appendChild(container);
+                return;
             }
             container.innerHTML = "";
             this.history.forEach((item) => {

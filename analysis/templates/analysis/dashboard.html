@@ -8,93 +8,59 @@
 
 {% block content %}
 <div class="whiteboard-app">
-    <header class="whiteboard-hero">
-        <div class="hero-copy">
-            <span class="hero-kicker">Fluints canvas</span>
-            <h1>Create production-grade video playbooks in minutes</h1>
-            <p class="hero-subtitle">Drop your source video, wire Gemini insights, and chat through experiments without leaving the board.</p>
+    {% if messages %}
+        <div class="whiteboard-alert-stack" role="status" aria-live="polite">
+            {% for message in messages %}
+                <div class="whiteboard-alert whiteboard-alert--{{ message.tags|default:"info" }}">{{ message }}</div>
+            {% endfor %}
         </div>
-        <div class="hero-metrics" role="list">
-            <div class="hero-metric" role="listitem">
-                <span class="hero-metric-label">Total runs</span>
-                <span class="hero-metric-value" data-role="metric-total">{{ metrics.total_runs }}</span>
+    {% endif %}
+    <main class="whiteboard-surface" aria-label="Analysis canvas">
+        <div class="whiteboard-toolbar" role="toolbar" data-role="board-actions">
+            <div class="whiteboard-toolbar-group whiteboard-toolbar-group--actions">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-action="reset-layout">
+                    Reset layout
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-action="clear-connections">
+                    Clear links
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" data-action="restore-default">
+                    Restore default flow
+                </button>
             </div>
-            <div class="hero-metric" role="listitem">
-                <span class="hero-metric-label">Avg confidence</span>
-                <span class="hero-metric-value" data-role="metric-confidence">{{ metrics.avg_confidence|floatformat:2 }}</span>
+            <div class="whiteboard-toolbar-group whiteboard-toolbar-group--metrics" role="list">
+                <div class="toolbar-stat" role="listitem">
+                    <span class="toolbar-stat-label">Runs</span>
+                    <span class="toolbar-stat-value" data-role="metric-total">{{ metrics.total_runs }}</span>
+                </div>
+                <div class="toolbar-stat" role="listitem">
+                    <span class="toolbar-stat-label">Avg confidence</span>
+                    <span class="toolbar-stat-value" data-role="metric-confidence">{{ metrics.avg_confidence|floatformat:2 }}</span>
+                </div>
+                <div class="toolbar-stat" role="listitem">
+                    <span class="toolbar-stat-label">Top platform</span>
+                    <span class="toolbar-stat-value" data-role="metric-platform">{{ metrics.top_platform.label }}</span>
+                    <span class="toolbar-stat-sub" data-role="metric-platform-count">{{ metrics.top_platform.count }} recent runs</span>
+                </div>
             </div>
-            <div class="hero-metric" role="listitem">
-                <span class="hero-metric-label">Top platform</span>
-                <span class="hero-metric-value" data-role="metric-platform">{{ metrics.top_platform.label }}</span>
-                <span class="hero-metric-sub" data-role="metric-platform-count">{{ metrics.top_platform.count }} recent runs</span>
+            <div class="whiteboard-toolbar-group whiteboard-toolbar-group--status">
+                <span class="toolbar-pill">
+                    <span class="toolbar-indicator toolbar-indicator--video"></span>
+                    Video output
+                </span>
+                <span class="toolbar-pill">
+                    <span class="toolbar-indicator toolbar-indicator--insight"></span>
+                    Insights stream
+                </span>
+                <span class="toolbar-pill">
+                    <span class="toolbar-indicator toolbar-indicator--chat"></span>
+                    Gemini chat
+                </span>
             </div>
         </div>
-    </header>
-    <div class="whiteboard-hint">
-        <span class="whiteboard-hint-badge">How to</span>
-        <span>Drag blocks onto the canvas, connect any ports, double-click a wire to remove it, and Ctrl/Cmd-click an input to detach.</span>
-    </div>
-    <div class="whiteboard-body">
-        <aside class="whiteboard-sidebar">
-            {% if messages %}
-                <div class="sidebar-section">
-                    <h2 class="sidebar-heading">System alerts</h2>
-                    <div class="sidebar-messages">
-                        {% for message in messages %}
-                            <div class="sidebar-message sidebar-message--{{ message.tags|default:"info" }}">{{ message }}</div>
-                        {% endfor %}
-                    </div>
-                </div>
-            {% endif %}
-            <div class="sidebar-section">
-                <h2 class="sidebar-heading">Recent runs</h2>
-                {% if recent_logs %}
-                    <div class="history-list" data-role="history-list">
-                        {% for log in recent_logs %}
-                            <div class="history-item">
-                                <div class="history-platform">{{ log.get_platform_display }}</div>
-                                <div class="history-meta text-muted small">{{ log.created_at|naturaltime }}</div>
-                                <div class="history-url text-truncate">{{ log.url }}</div>
-                                <div class="history-confidence">Confidence: {{ log.confidence|floatformat:2 }}</div>
-                            </div>
-                        {% endfor %}
-                    </div>
-                {% else %}
-                    <p class="text-muted small mb-0">Run your first analysis to populate the activity timeline.</p>
-                {% endif %}
-            </div>
-        </aside>
-        <main class="whiteboard-surface" aria-label="Analysis canvas">
-            <div class="whiteboard-toolbar" role="toolbar" data-role="board-actions">
-                <div class="whiteboard-toolbar-group">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-action="reset-layout">
-                        Reset layout
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-action="clear-connections">
-                        Clear links
-                    </button>
-                    <button type="button" class="btn btn-primary btn-sm" data-action="restore-default">
-                        Restore default flow
-                    </button>
-                </div>
-                <div class="whiteboard-toolbar-group whiteboard-toolbar-group--status">
-                    <span class="toolbar-pill">
-                        <span class="toolbar-indicator toolbar-indicator--video"></span>
-                        Video output
-                    </span>
-                    <span class="toolbar-pill">
-                        <span class="toolbar-indicator toolbar-indicator--insight"></span>
-                        Insights stream
-                    </span>
-                    <span class="toolbar-pill">
-                        <span class="toolbar-indicator toolbar-indicator--chat"></span>
-                        Gemini chat
-                    </span>
-                </div>
-            </div>
-            <svg class="whiteboard-connections" id="connectionLayer" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                <defs>
-                    <marker
+        <svg class="whiteboard-connections" id="connectionLayer" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+                <marker
                         id="boardArrowhead"
                         markerWidth="14"
                         markerHeight="14"
@@ -219,7 +185,6 @@
                 </li>
             </ul>
         </main>
-    </div>
 </div>
 <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 {% endblock %}
