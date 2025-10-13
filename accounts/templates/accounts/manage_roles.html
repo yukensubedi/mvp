@@ -1,99 +1,189 @@
 {% extends "base.html" %}
 
-{% block title %}Manage Roles{% endblock %}
+{% block title %}Manage Roles · Fluints{% endblock %}
+{% block main_container_class %}container-xxl px-4 px-xxl-5 py-5{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-lg-10">
-        <div class="card glass-card mb-4">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h5 class="mb-0">Role Assignment</h5>
-                <span class="text-white-50 small">Update user access in real time</span>
-            </div>
-            <div class="card-body">
+<div class="role-admin">
+    <div class="d-flex flex-column flex-xl-row gap-4">
+        <section class="role-panel card shadow-sm flex-grow-1 order-2 order-xl-1">
+            <div class="card-body p-4 p-xxl-5">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+                    <div>
+                        <h1 class="h4 mb-1">Assign workspace access</h1>
+                        <p class="text-muted mb-0">Load a team member, toggle their roles, and publish the update instantly.</p>
+                    </div>
+                    <div class="role-meta text-end">
+                        <span class="badge bg-primary-subtle text-primary-emphasis">Live sync</span>
+                        <p class="text-muted small mb-0">Changes apply as soon as you save.</p>
+                    </div>
+                </div>
+
                 {% if messages %}
-                    <div class="alert-list mb-3">
+                    <div class="alert-list mb-4">
                         {% for message in messages %}
                             <div class="alert alert-{{ message.tags }} mb-2">{{ message }}</div>
                         {% endfor %}
                     </div>
                 {% endif %}
-                <form method="post" class="d-grid gap-3">
+
+                <form method="post" class="role-form needs-validation" novalidate>
                     {% csrf_token %}
                     {{ form.non_field_errors }}
-                    <div>
-                        {{ form.user.label_tag }}
+
+                    <div class="role-fieldset mb-4">
+                        <label class="form-label fw-semibold text-uppercase small text-muted">{{ form.user.label }}</label>
                         {{ form.user }}
                         {% if form.user.help_text %}
-                            <div class="form-text text-white-50">{{ form.user.help_text }}</div>
+                            <div class="form-text">{{ form.user.help_text }}</div>
                         {% endif %}
                         {% for error in form.user.errors %}
                             <div class="invalid-feedback d-block">{{ error }}</div>
                         {% endfor %}
                     </div>
-                    <div>
-                        {{ form.roles.label_tag }}
-                        <div class="role-checkboxes">
-                            {{ form.roles }}
+
+                    <div class="role-selected-summary mb-4">
+                        {% if selected_user %}
+                            <div class="role-selected-card">
+                                <div class="role-selected-avatar">{{ selected_user.get_full_name|default:selected_user.username|slice:":1" }}</div>
+                                <div class="role-selected-copy">
+                                    <span class="fw-semibold">{{ selected_user.get_full_name|default:selected_user.username }}</span>
+                                    <span class="text-muted small">{{ selected_user.email|default:"No email on file" }}</span>
+                                </div>
+                                <div class="role-selected-status">
+                                    {% if selected_user.is_active %}
+                                        <span class="badge bg-success-subtle text-success-emphasis">Active</span>
+                                    {% else %}
+                                        <span class="badge bg-danger-subtle text-danger-emphasis">Suspended</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="role-selected-empty">
+                                <p class="mb-0">Pick a team member to review their access footprint.</p>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="role-fieldset mb-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span class="form-label fw-semibold text-uppercase small text-muted">{{ form.roles.label }}</span>
+                            <span class="text-muted small">{{ available_roles|length }} available roles</span>
+                        </div>
+                        <div class="role-grid">
+                            {% for role, checkbox in form.role_choices %}
+                                <label class="role-toggle card" for="{{ checkbox.id_for_label }}">
+                                    <div class="card-body">
+                                        <div class="form-check">
+                                            {{ checkbox.tag }}
+                                            <span class="role-toggle-label">{{ role.name }}</span>
+                                        </div>
+                                        {% if role.description %}
+                                            <p class="role-toggle-copy">{{ role.description }}</p>
+                                        {% endif %}
+                                    </div>
+                                </label>
+                            {% empty %}
+                                <p class="text-muted">No active roles are configured yet.</p>
+                            {% endfor %}
                         </div>
                         {% if form.roles.help_text %}
-                            <div class="form-text text-white-50">{{ form.roles.help_text }}</div>
+                            <div class="form-text">{{ form.roles.help_text }}</div>
                         {% endif %}
                         {% for error in form.roles.errors %}
                             <div class="invalid-feedback d-block">{{ error }}</div>
                         {% endfor %}
                     </div>
-                    <button type="submit" class="btn btn-primary">Save Changes</button>
+
+                    <div class="d-flex flex-column flex-sm-row gap-2">
+                        <button type="submit" class="btn btn-primary btn-lg px-4">Save changes</button>
+                        <a class="btn btn-outline-secondary" href="{% url 'accounts:manage_roles' %}">Reset</a>
+                    </div>
                 </form>
             </div>
-        </div>
-        <div class="card glass-card">
-            <div class="card-header">
-                <h6 class="mb-0 text-white-50 text-uppercase small">Current assignments</h6>
-            </div>
-            <div class="table-responsive">
-                <table class="table align-middle mb-0">
-                    <thead>
-                        <tr class="text-white-50 small text-uppercase">
-                            <th scope="col">User</th>
-                            <th scope="col">Email</th>
-                            <th scope="col">Roles</th>
-                            <th scope="col" class="text-end">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for account in assignments %}
-                            <tr>
-                                <td class="fw-semibold">{{ account.get_full_name|default:account.username }}</td>
-                                <td class="text-white-50 small">{{ account.email|default:"—" }}</td>
-                                <td>
-                                    {% if account.roles.all %}
-                                        <div class="d-flex flex-wrap gap-2">
-                                            {% for role in account.roles.all %}
-                                                <span class="badge-soft">{{ role.name }}</span>
-                                            {% endfor %}
+        </section>
+
+        <aside class="role-directory card shadow-sm order-1 order-xl-2">
+            <div class="card-body p-4 p-xxl-5">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+                    <div>
+                        <h2 class="h5 mb-1">Team directory</h2>
+                        <p class="text-muted mb-0">Use the quick actions to jump directly into any teammate’s access.</p>
+                    </div>
+                </div>
+
+                <div class="table-responsive role-table">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr class="text-muted small text-uppercase">
+                                <th scope="col">User</th>
+                                <th scope="col" class="d-none d-lg-table-cell">Email</th>
+                                <th scope="col">Roles</th>
+                                <th scope="col" class="text-end">Manage</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for account in assignments %}
+                                <tr class="role-row {% if selected_user and account.pk == selected_user.pk %}is-active{% endif %}">
+                                    <td>
+                                        <div class="d-flex align-items-center gap-3">
+                                            <div class="role-avatar">{{ account.get_full_name|default:account.username|slice:":1" }}</div>
+                                            <div class="d-flex flex-column">
+                                                <span class="fw-semibold">{{ account.get_full_name|default:account.username }}</span>
+                                                <span class="text-muted small d-lg-none">{{ account.email|default:"No email" }}</span>
+                                            </div>
                                         </div>
-                                    {% else %}
-                                        <span class="text-white-50 small">No roles assigned</span>
-                                    {% endif %}
-                                </td>
-                                <td class="text-end text-white-50 small">
-                                    {% if account.is_active %}
-                                        Active
-                                    {% else %}
-                                        Suspended
-                                    {% endif %}
-                                </td>
-                            </tr>
-                        {% empty %}
-                            <tr>
-                                <td colspan="4" class="text-center text-white-50 py-4">No user accounts found.</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                                    </td>
+                                    <td class="text-muted small d-none d-lg-table-cell">{{ account.email|default:"—" }}</td>
+                                    <td>
+                                        {% if account.roles.all %}
+                                            <div class="d-flex flex-wrap gap-2">
+                                                {% for role in account.roles.all %}
+                                                    <span class="badge rounded-pill text-bg-light">{{ role.name }}</span>
+                                                {% endfor %}
+                                            </div>
+                                        {% else %}
+                                            <span class="text-muted small">No roles assigned</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        <a class="btn btn-sm btn-outline-primary" href="{% url 'accounts:manage_roles' %}?user={{ account.pk }}">Configure</a>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="4" class="text-center py-4 text-muted">No team members found.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </div>
-        </div>
+        </aside>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const userSelect = document.querySelector('[data-role-user-select]');
+        if (!userSelect) return;
+
+        userSelect.addEventListener('change', (event) => {
+            if (!event.isTrusted) {
+                return;
+            }
+
+            const value = event.target.value;
+            const nextUrl = new URL(window.location.href);
+            if (value) {
+                nextUrl.searchParams.set('user', value);
+            } else {
+                nextUrl.searchParams.delete('user');
+            }
+            window.location.assign(nextUrl.toString());
+        });
+    });
+</script>
 {% endblock %}
