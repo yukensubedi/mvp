@@ -628,12 +628,11 @@ class GeminiAIClient(BaseAIClient):
     ) -> str:
         objectives_text = objectives.strip() or "Drive higher engagement and conversions."
         header = [
-            "You are continuing a strategy session about a short-form video.",
+            "You are continuing a collaborative strategy session about a short-form video.",
             f"Platform: {platform.capitalize()}",
             f"Video URL: {url}",
             f"Primary objectives: {objectives_text}",
-            "Respond as JSON with a `takeaways` array. Each item must include `idea`, `why_it_matters`, and `next_step`.",
-            "Keep ideas specific, cite creator/title/hook details when available, and vary language from previous assistant responses.",
+            "Maintain an expert yet conversational tone and answer the user's question directly, not just with generic suggestions.",
         ]
 
         metadata_fragment = metadata.to_prompt_fragment() if metadata else ""
@@ -641,11 +640,42 @@ class GeminiAIClient(BaseAIClient):
             header.append("Video context:")
             header.append(metadata_fragment)
 
+        def _truncate(value: str, limit: int = 1600) -> str:
+            if len(value) <= limit:
+                return value
+            return value[: limit - 1].rstrip() + "…"
+
         if analysis:
             summary_lines: list[str] = []
             highlights = analysis.get("highlights") if isinstance(analysis, dict) else None
             recommendations = analysis.get("recommendations") if isinstance(analysis, dict) else None
             confidence = analysis.get("confidence") if isinstance(analysis, dict) else None
+            experiments = analysis.get("experiments") if isinstance(analysis, dict) else None
+            raw_blob = analysis.get("raw_response") if isinstance(analysis, dict) else None
+            raw_json: dict[str, Any] | None = None
+
+            if isinstance(raw_blob, str) and raw_blob.strip():
+                try:
+                    raw_json = json.loads(raw_blob)
+                except json.JSONDecodeError:
+                    raw_json = None
+                else:
+                    if raw_json:
+                        experiments = experiments or raw_json.get("experiments")
+                        if not highlights:
+                            highlights = raw_json.get("highlights")
+                        if not recommendations:
+                            recommendations = raw_json.get("recommendations")
+                        if confidence is None and isinstance(raw_json.get("confidence"), (int, float)):
+                            confidence = raw_json.get("confidence")  # type: ignore[assignment]
+
+                        video_summary = raw_json.get("video_summary")
+                        if isinstance(video_summary, str) and video_summary.strip():
+                            summary_lines.append("Video summary: " + video_summary.strip())
+
+                        topic_notes = raw_json.get("key_takeaways") or raw_json.get("additional_context")
+                        if isinstance(topic_notes, str) and topic_notes.strip():
+                            summary_lines.append("Additional context: " + topic_notes.strip())
 
             def _stringify(items: Any) -> list[str]:
                 values: list[str] = []
@@ -683,17 +713,23 @@ class GeminiAIClient(BaseAIClient):
 
             highlight_lines = _stringify(highlights)
             recommendation_lines = _stringify(recommendations)
+            experiment_lines = _stringify(experiments)
 
             if highlight_lines:
                 summary_lines.append("Recent highlights: " + "; ".join(highlight_lines))
             if recommendation_lines:
                 summary_lines.append("Recommended actions: " + "; ".join(recommendation_lines))
+            if experiment_lines:
+                summary_lines.append("Experiments in play: " + "; ".join(experiment_lines))
             if isinstance(confidence, (int, float)):
                 summary_lines.append(f"Model confidence: {float(confidence):.2f}")
 
             if summary_lines:
                 header.append("Latest AI analysis summary:")
                 header.extend(summary_lines)
+            elif isinstance(raw_blob, str) and raw_blob.strip() and not raw_json:
+                header.append("Latest AI analysis raw response:")
+                header.append(_truncate(raw_blob.strip()))
 
         if conversation:
             header.append("Context from earlier messages:")
@@ -707,10 +743,14 @@ class GeminiAIClient(BaseAIClient):
         header.append(f"User question: {message.strip()}")
         header.append(
             "Respond with JSON using the keys `answer`, `supporting_points`, and `next_steps`."
-            " `answer` must be 2-3 sentences that directly address the user question using video specifics."
-            " `supporting_points` should be an array summarising concrete evidence from the latest analysis or metadata."
-            " `next_steps` should be an array of rapid experiments or actions with clear rationale."
-            " Avoid repeating prior assistant messages verbatim and cite creator/title details when available."
+            " `answer` must be 2-3 sentences that directly address the question, summarising the video when asked and"
+            " referencing creator/title/details provided."
+            " `supporting_points` should be an array referencing concrete evidence from the analysis, highlights, or metadata"
+            " (include timestamps or metrics when possible)."
+            " `next_steps` should list optional experiments or actions tailored to the question; use an empty array if no"
+            " further action is required."
+            " If the information is unknown, say so clearly before proposing how to discover it."
+            " Avoid repeating prior assistant replies verbatim and keep the tone human and varied."
         )
         header.append(
             "Do not include Markdown fences or additional commentary outside the JSON payload."

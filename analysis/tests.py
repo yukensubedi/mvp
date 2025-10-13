@@ -286,3 +286,45 @@ class GeminiClientParsingTests(TestCase):
         self.assertIn("The video introduces the product", formatted)
         self.assertIn("Insight:", formatted)
         self.assertIn("Action:", formatted)
+
+    def test_follow_up_prompt_uses_metadata_and_direct_answer_guidance(self) -> None:
+        metadata = VideoMetadata(
+            url="https://youtu.be/example",
+            platform="youtube",
+            title="Creator Studio Tour",
+            author="Fluints",
+            description="A behind-the-scenes walkthrough of our editing process.",
+        )
+        raw_payload = {
+            "highlights": [
+                {
+                    "insight": "Title references creator brand",
+                    "metric": "Retention +18%",
+                }
+            ],
+            "recommendations": [
+                {
+                    "action": "Layer B-roll over hook",
+                    "expected_outcome": "Lift completion",
+                }
+            ],
+            "video_summary": "Showcases the creator's workspace and production workflow.",
+        }
+        prompt = self.client_instance._build_follow_up_prompt(
+            platform="youtube",
+            url="https://youtu.be/example",
+            objectives="Grow subscribers",
+            conversation=[{"role": "user", "content": "Tell me more"}],
+            message="What is this video about?",
+            metadata=metadata,
+            analysis={
+                "highlights": ["Workspace reveal resonates with fans"],
+                "raw_response": json.dumps(raw_payload),
+            },
+        )
+
+        self.assertIn("Video context:", prompt)
+        self.assertIn("Video summary:", prompt)
+        self.assertIn("User question: What is this video about?", prompt)
+        self.assertIn("Respond with JSON using the keys `answer`, `supporting_points`, and `next_steps`.", prompt)
+        self.assertIn("If the information is unknown", prompt)
