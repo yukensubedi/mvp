@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Growth Intelligence • Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app" data-theme="light">
+      <aside class="sidebar" data-sidebar>
+        <div class="sidebar__brand">
+          <div class="sidebar__logo" aria-hidden="true">GI</div>
+          <div>
+            <h1 class="sidebar__title">Growth Intelligence</h1>
+            <p class="sidebar__subtitle">Operations Control</p>
+          </div>
+        </div>
+        <nav class="sidebar__nav" aria-label="Primary navigation">
+          <a class="sidebar__link sidebar__link--active" href="#">
+            <span class="sidebar__icon" aria-hidden="true">🏠</span>
+            <span>Dashboard</span>
+          </a>
+          <a class="sidebar__link" href="#analytics">
+            <span class="sidebar__icon" aria-hidden="true">📈</span>
+            <span>Analytics</span>
+          </a>
+          <a class="sidebar__link" href="#customers">
+            <span class="sidebar__icon" aria-hidden="true">👥</span>
+            <span>Customers</span>
+          </a>
+          <a class="sidebar__link" href="#team">
+            <span class="sidebar__icon" aria-hidden="true">🧑‍🤝‍🧑</span>
+            <span>Team</span>
+          </a>
+          <a class="sidebar__link" href="#reports">
+            <span class="sidebar__icon" aria-hidden="true">🗂️</span>
+            <span>Reports</span>
+          </a>
+          <a class="sidebar__link" href="#settings">
+            <span class="sidebar__icon" aria-hidden="true">⚙️</span>
+            <span>Settings</span>
+          </a>
+        </nav>
+        <div class="sidebar__footer">
+          <p class="sidebar__footer-title">Monthly target</p>
+          <div class="sidebar__progress">
+            <div class="sidebar__progress-bar" style="width: 78%"></div>
+          </div>
+          <p class="sidebar__footer-meta">
+            <span>78% to quota</span>
+            <span>12 days left</span>
+          </p>
+        </div>
+      </aside>
+
+      <div class="scrim" data-scrim aria-hidden="true"></div>
+
+      <div class="workspace">
+        <header class="topbar">
+          <div class="topbar__left">
+            <button class="topbar__menu" type="button" aria-label="Toggle menu">
+              <span></span>
+              <span></span>
+            </button>
+            <div class="topbar__breadcrumbs" aria-label="Breadcrumb">
+              <span class="crumb crumb--muted">Overview</span>
+              <span class="crumb">Executive Summary</span>
+            </div>
+          </div>
+
+          <div class="topbar__actions">
+            <label class="search" aria-label="Search">
+              <span class="search__icon" aria-hidden="true">🔍</span>
+              <input
+                class="search__input"
+                type="search"
+                name="dashboard-search"
+                placeholder="Search metrics, teams, or reports"
+              />
+            </label>
+
+            <div class="topbar__filters">
+              <label class="select">
+                <span class="select__label">Timeframe</span>
+                <select class="select__control" data-timeframe>
+                  <option value="week">Last 7 days</option>
+                  <option value="month" selected>Last 30 days</option>
+                  <option value="quarter">Last quarter</option>
+                </select>
+              </label>
+              <label class="select">
+                <span class="select__label">Region</span>
+                <select class="select__control" data-region>
+                  <option value="all">All regions</option>
+                  <option value="na">North America</option>
+                  <option value="eu">Europe</option>
+                  <option value="apac">APAC</option>
+                </select>
+              </label>
+            </div>
+
+            <button class="topbar__theme" type="button" data-theme-toggle>
+              <span class="theme-icon theme-icon--light" aria-hidden="true">🌞</span>
+              <span class="theme-icon theme-icon--dark" aria-hidden="true">🌜</span>
+              <span class="sr-only">Toggle theme</span>
+            </button>
+
+            <button class="avatar" type="button" aria-haspopup="true">
+              <span class="avatar__initials" aria-hidden="true">YS</span>
+              <span class="sr-only">Account menu</span>
+            </button>
+          </div>
+        </header>
+
+        <main class="content">
+          <section class="content__header">
+            <div>
+              <h2 class="content__title">Operational health</h2>
+              <p class="content__subtitle">
+                Real-time insights across revenue, product, and customer teams to help you move
+                faster.
+              </p>
+            </div>
+            <div class="content__meta">
+              <span class="status-dot status-dot--online" aria-hidden="true"></span>
+              <p data-last-updated>Updated 12 minutes ago</p>
+            </div>
+          </section>
+
+          <section class="grid metrics" aria-label="Key metrics">
+            <article class="card metric" data-metric="revenue">
+              <header class="metric__header">
+                <span class="metric__label">Net revenue</span>
+                <span class="metric__chip" data-metric-delta></span>
+              </header>
+              <p class="metric__value" data-metric-value></p>
+              <p class="metric__caption">vs previous period</p>
+              <div class="metric__chart" data-sparkline></div>
+            </article>
+
+            <article class="card metric" data-metric="customers">
+              <header class="metric__header">
+                <span class="metric__label">Active customers</span>
+                <span class="metric__chip" data-metric-delta></span>
+              </header>
+              <p class="metric__value" data-metric-value></p>
+              <p class="metric__caption">Product-qualified accounts</p>
+              <div class="metric__chart" data-sparkline></div>
+            </article>
+
+            <article class="card metric" data-metric="conversion">
+              <header class="metric__header">
+                <span class="metric__label">Conversion rate</span>
+                <span class="metric__chip" data-metric-delta></span>
+              </header>
+              <p class="metric__value" data-metric-value></p>
+              <p class="metric__caption">Closed won vs pipeline</p>
+              <div class="metric__chart" data-sparkline></div>
+            </article>
+
+            <article class="card metric" data-metric="churn">
+              <header class="metric__header">
+                <span class="metric__label">Net churn</span>
+                <span class="metric__chip" data-metric-delta></span>
+              </header>
+              <p class="metric__value" data-metric-value></p>
+              <p class="metric__caption">Customer attrition</p>
+              <div class="metric__chart" data-sparkline></div>
+            </article>
+          </section>
+
+          <section class="grid panels">
+            <article class="card card--span-2" id="revenue">
+              <header class="card__header">
+                <div>
+                  <h3 class="card__title">Revenue momentum</h3>
+                  <p class="card__subtitle">Breakdown across new and expansion bookings</p>
+                </div>
+                <div class="pill-group" role="group" aria-label="Revenue view">
+                  <button class="pill pill--active" type="button" data-series="net">
+                    Net
+                  </button>
+                  <button class="pill" type="button" data-series="new">New</button>
+                  <button class="pill" type="button" data-series="expansion">Expansion</button>
+                </div>
+              </header>
+              <div class="chart" data-chart="revenue"></div>
+              <footer class="card__footer">
+                <div>
+                  <p class="card__stat" data-revenue-total></p>
+                  <p class="card__stat-meta">Rolling 6-month sum</p>
+                </div>
+                <div>
+                  <p class="card__stat" data-revenue-average></p>
+                  <p class="card__stat-meta">Average deal size</p>
+                </div>
+                <div>
+                  <p class="card__stat" data-revenue-win></p>
+                  <p class="card__stat-meta">Win rate</p>
+                </div>
+              </footer>
+            </article>
+
+            <article class="card" id="targets">
+              <header class="card__header">
+                <div>
+                  <h3 class="card__title">Team scorecard</h3>
+                  <p class="card__subtitle">Progress toward quarterly objectives</p>
+                </div>
+              </header>
+              <ul class="list" data-scorecard>
+                <li class="list__item">
+                  <div>
+                    <p class="list__title">Lifecycle marketing</p>
+                    <p class="list__subtitle">Experiment velocity up 22%</p>
+                  </div>
+                  <div class="progress"><span style="width: 82%"></span></div>
+                  <span class="list__value">82%</span>
+                </li>
+                <li class="list__item">
+                  <div>
+                    <p class="list__title">Product adoption</p>
+                    <p class="list__subtitle">Activation funnel health</p>
+                  </div>
+                  <div class="progress"><span style="width: 68%"></span></div>
+                  <span class="list__value">68%</span>
+                </li>
+                <li class="list__item">
+                  <div>
+                    <p class="list__title">Sales enablement</p>
+                    <p class="list__subtitle">Playbook completion</p>
+                  </div>
+                  <div class="progress"><span style="width: 94%"></span></div>
+                  <span class="list__value">94%</span>
+                </li>
+              </ul>
+            </article>
+
+            <article class="card" id="activity">
+              <header class="card__header">
+                <div>
+                  <h3 class="card__title">Live signals</h3>
+                  <p class="card__subtitle">Alerting and workflow triggers</p>
+                </div>
+              </header>
+              <ul class="timeline" data-activity>
+                <li>
+                  <span class="timeline__dot timeline__dot--positive"></span>
+                  <div>
+                    <p class="timeline__title">Priority account expansion</p>
+                    <p class="timeline__meta">Acme Industries upgraded to Scale • 6m ARR</p>
+                  </div>
+                  <time datetime="2025-09-16T09:24">9:24</time>
+                </li>
+                <li>
+                  <span class="timeline__dot timeline__dot--neutral"></span>
+                  <div>
+                    <p class="timeline__title">New executive stakeholder</p>
+                    <p class="timeline__meta">Halcyon Corp invited CTO to workspace</p>
+                  </div>
+                  <time datetime="2025-09-16T08:51">8:51</time>
+                </li>
+                <li>
+                  <span class="timeline__dot timeline__dot--warning"></span>
+                  <div>
+                    <p class="timeline__title">Churn risk flagged</p>
+                    <p class="timeline__meta">Northwind license usage dipped below 45%</p>
+                  </div>
+                  <time datetime="2025-09-16T08:12">8:12</time>
+                </li>
+              </ul>
+            </article>
+
+            <article class="card card--span-2" id="pipeline">
+              <header class="card__header">
+                <div>
+                  <h3 class="card__title">Pipeline quality</h3>
+                  <p class="card__subtitle">Weighted pipeline by stage and owner</p>
+                </div>
+                <button class="link" type="button">Download CSV</button>
+              </header>
+              <div class="table" role="table" aria-label="Pipeline quality">
+                <div class="table__row table__row--head" role="row">
+                  <span role="columnheader">Owner</span>
+                  <span role="columnheader">Stage</span>
+                  <span role="columnheader">Value</span>
+                  <span role="columnheader">Probability</span>
+                  <span role="columnheader">Close date</span>
+                </div>
+                <div class="table__row" role="row">
+                  <span role="cell">Amelia Khan</span>
+                  <span role="cell">Proposal</span>
+                  <span role="cell">$86,000</span>
+                  <span role="cell">65%</span>
+                  <span role="cell">Oct 4</span>
+                </div>
+                <div class="table__row" role="row">
+                  <span role="cell">Jamal Reeves</span>
+                  <span role="cell">Negotiation</span>
+                  <span role="cell">$54,500</span>
+                  <span role="cell">54%</span>
+                  <span role="cell">Sep 29</span>
+                </div>
+                <div class="table__row" role="row">
+                  <span role="cell">Eva Li</span>
+                  <span role="cell">Evaluation</span>
+                  <span role="cell">$42,200</span>
+                  <span role="cell">47%</span>
+                  <span role="cell">Oct 13</span>
+                </div>
+                <div class="table__row" role="row">
+                  <span role="cell">Diego Alves</span>
+                  <span role="cell">Proposal</span>
+                  <span role="cell">$36,800</span>
+                  <span role="cell">43%</span>
+                  <span role="cell">Oct 28</span>
+                </div>
+              </div>
+            </article>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script type="module" src="script.js"></script>
+  </body>
+</html>
