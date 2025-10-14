@@ -20,13 +20,13 @@
                 <span class="app-logo-dot" aria-hidden="true"></span>
                 <div class="nav-branding-copy">
                     <span class="navbar-brand-text fw-semibold">Fluints</span>
-                    <span class="brand-pill">Creator canvas</span>
+                    <span class="navbar-brand-subtitle">Video intelligence workspace</span>
                 </div>
             </a>
         </div>
         <div class="navbar-actions order-2 order-lg-3 d-flex align-items-center gap-2">
             {% if user.is_authenticated %}
-                <a class="btn btn-outline-primary btn-sm" href="{% url 'analysis:dashboard' %}">New analysis</a>
+                <a class="btn btn-primary btn-sm" href="{% url 'analysis:dashboard' %}">New analysis</a>
                 <div class="dropdown">
                     <button class="btn btn-soft btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                         {{ user.get_full_name|default:user.username }}
@@ -51,7 +51,7 @@
                 </div>
             {% else %}
                 <a class="btn btn-soft btn-sm" href="{% url 'accounts:login' %}">Sign in</a>
-                <a class="btn btn-outline-primary btn-sm" href="{% url 'analysis:dashboard' %}">Explore canvas</a>
+                <a class="btn btn-primary btn-sm" href="{% url 'analysis:dashboard' %}">Explore canvas</a>
             {% endif %}
         </div>
         <button class="navbar-toggler order-3" type="button" data-bs-toggle="collapse" data-bs-target="#primaryNav" aria-controls="primaryNav" aria-expanded="false" aria-label="Toggle navigation">
