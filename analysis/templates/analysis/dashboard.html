@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% load static %}
+
+{% block title %}Strategy Whiteboard{% endblock %}
+
+{% block main_container_class %}container-fluid px-0 whiteboard-container{% endblock %}
+
+{% block content %}
+<div class="whiteboard-app">
+    {% if messages %}
+        <div class="whiteboard-alert-stack" role="status" aria-live="polite">
+            {% for message in messages %}
+                <div class="whiteboard-alert whiteboard-alert--{{ message.tags|default:"info" }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
+    <main class="whiteboard-surface" aria-label="Analysis canvas">
+        <div class="whiteboard-toolbar" role="toolbar" data-role="board-actions">
+            <div class="whiteboard-toolbar-group whiteboard-toolbar-group--actions">
+                <div class="toolbar-heading">
+                    <span class="toolbar-heading-eyebrow">Workspace</span>
+                    <span class="toolbar-heading-title">Design your Fluints flow</span>
+                    <span class="toolbar-heading-support">Drag modules onto the canvas, link them, and iterate on every video.</span>
+                </div>
+                <div class="toolbar-actions-row">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-action="reset-layout">
+                        Reset layout
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-action="clear-connections">
+                        Clear links
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" data-action="restore-default">
+                        Restore default flow
+                    </button>
+                </div>
+            </div>
+            <div class="whiteboard-toolbar-group whiteboard-toolbar-group--metrics" role="list">
+                <div class="toolbar-stat" role="listitem">
+                    <span class="toolbar-stat-label">Runs</span>
+                    <span class="toolbar-stat-value" data-role="metric-total">{{ metrics.total_runs }}</span>
+                </div>
+                <div class="toolbar-stat" role="listitem">
+                    <span class="toolbar-stat-label">Avg confidence</span>
+                    <span class="toolbar-stat-value" data-role="metric-confidence">{{ metrics.avg_confidence|floatformat:2 }}</span>
+                </div>
+                <div class="toolbar-stat" role="listitem">
+                    <span class="toolbar-stat-label">Top platform</span>
+                    <span class="toolbar-stat-value" data-role="metric-platform">{{ metrics.top_platform.label }}</span>
+                    <span class="toolbar-stat-sub" data-role="metric-platform-count">{{ metrics.top_platform.count }} recent runs</span>
+                </div>
+            </div>
+            <div class="whiteboard-toolbar-group whiteboard-toolbar-group--status">
+                <span class="toolbar-pill">
+                    <span class="toolbar-indicator toolbar-indicator--video"></span>
+                    Video module
+                </span>
+                <span class="toolbar-pill">
+                    <span class="toolbar-indicator toolbar-indicator--insight"></span>
+                    Insight module
+                </span>
+                <span class="toolbar-pill">
+                    <span class="toolbar-indicator toolbar-indicator--chat"></span>
+                    Chat module
+                </span>
+            </div>
+        </div>
+        <svg class="whiteboard-connections" id="connectionLayer" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+                <marker
+                        id="boardArrowhead"
+                        markerWidth="14"
+                        markerHeight="14"
+                        refX="12"
+                        refY="7"
+                        orient="auto"
+                        markerUnits="strokeWidth"
+                    >
+                        <path d="M 0 0 L 12 7 L 0 14 z" fill="currentColor"></path>
+                    </marker>
+                </defs>
+                <g data-role="connections"></g>
+            </svg>
+            <div class="whiteboard-canvas" id="whiteboardCanvas" data-analyze-url="{% url 'analysis:api_analyze' %}" data-chat-url="{% url 'analysis:api_chat' %}">
+                <div class="board-node" data-node-id="video-source" data-node-type="video" data-initial-x="80" data-initial-y="140" style="left: 80px; top: 140px;">
+                    <button type="button" class="node-port node-port--input" data-port="input" aria-label="Video input port"></button>
+                    <button type="button" class="node-port node-port--output" data-port="output" aria-label="Video output port"></button>
+                    <div class="node-header">
+                        <div>
+                            <h3 class="node-title">Video input</h3>
+                            <p class="node-subtitle">Paste a link and outline the objective.</p>
+                        </div>
+                        <span class="node-status" data-role="status">Idle</span>
+                    </div>
+                    <div class="node-body">
+                        <form id="whiteboardAnalysisForm" class="node-form" method="post" novalidate>
+                            {% csrf_token %}
+                            <div class="form-floating mb-3">
+                                {{ form.platform }}
+                                <label for="{{ form.platform.id_for_label }}">Platform</label>
+                                {% for error in form.platform.errors %}
+                                    <div class="invalid-feedback d-block">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="{{ form.url.id_for_label }}">Video URL</label>
+                                {{ form.url }}
+                                {% if form.url.help_text %}
+                                    <div class="form-text text-muted">{{ form.url.help_text }}</div>
+                                {% endif %}
+                                {% for error in form.url.errors %}
+                                    <div class="invalid-feedback d-block">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="{{ form.objectives.id_for_label }}">Objectives</label>
+                                {{ form.objectives }}
+                                {% if form.objectives.help_text %}
+                                    <div class="form-text text-muted">{{ form.objectives.help_text }}</div>
+                                {% endif %}
+                                {% for error in form.objectives.errors %}
+                                    <div class="invalid-feedback d-block">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                            <div class="d-flex align-items-center justify-content-between">
+                                <span class="text-muted small" data-role="status-copy">Ready</span>
+                                <button type="submit" class="btn btn-primary btn-sm px-3">Analyze</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="board-node" data-node-id="gemini-insights" data-node-type="insights" data-initial-x="520" data-initial-y="120" style="left: 520px; top: 120px;">
+                    <button type="button" class="node-port node-port--input" data-port="input" aria-label="Gemini input port"></button>
+                    <button type="button" class="node-port node-port--output" data-port="output" aria-label="Gemini output port"></button>
+                    <div class="node-header">
+                        <div>
+                            <h3 class="node-title">Gemini insights</h3>
+                            <p class="node-subtitle">Structured highlights from {{ provider_label }}.</p>
+                        </div>
+                    </div>
+                    <div class="node-body" data-role="insight-body">
+                        <div class="insight-placeholder" data-role="insight-placeholder">Connect a video node to unlock structured Gemini insights in real time.</div>
+                        <div class="insight-content d-none" data-role="insight-content">
+                            <div class="insight-metadata small text-muted mb-2" data-role="video-summary"></div>
+                            <div class="insight-section">
+                                <h6 class="insight-heading">Highlights</h6>
+                                <ul class="insight-list" data-role="highlights"></ul>
+                            </div>
+                            <div class="insight-section">
+                                <h6 class="insight-heading">Experiments</h6>
+                                <ul class="insight-list" data-role="recommendations"></ul>
+                            </div>
+                            <div class="insight-confidence mt-3">Confidence: <span data-role="confidence">—</span></div>
+                            <div class="insight-raw small text-muted mt-2" data-role="raw-response"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="board-node" data-node-id="conversation-hub" data-node-type="chat" data-initial-x="520" data-initial-y="360" style="left: 520px; top: 360px;">
+                    <button type="button" class="node-port node-port--input" data-port="input" aria-label="Chat input port"></button>
+                    <button type="button" class="node-port node-port--output" data-port="output" aria-label="Chat output port"></button>
+                    <div class="node-header">
+                        <div>
+                            <h3 class="node-title">Gemini chat</h3>
+                            <p class="node-subtitle">Ask anything about the analysed video.</p>
+                        </div>
+                    </div>
+                    <div class="node-body">
+                        <div class="chat-window" data-role="chat-window">
+                            <div class="chat-placeholder" data-role="chat-placeholder">Wire in the video or insight blocks to chat with Gemini about the content.</div>
+                        </div>
+                        <form class="chat-form" data-role="chat-form">
+                            <input type="text" class="form-control form-control-sm" placeholder="Ask about the video..." data-role="chat-input" disabled>
+                            <button type="submit" class="btn btn-primary btn-sm" disabled>Send</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <ul class="whiteboard-legend" role="list">
+                <li class="whiteboard-legend-item">
+                    <span class="legend-swatch legend-swatch--video"></span>
+                    Video analysis
+                </li>
+                <li class="whiteboard-legend-item">
+                    <span class="legend-swatch legend-swatch--insight"></span>
+                    Gemini insights
+                </li>
+                <li class="whiteboard-legend-item">
+                    <span class="legend-swatch legend-swatch--chat"></span>
+                    Chat conversations
+                </li>
+            </ul>
+        </main>
+</div>
+<div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+{% endblock %}
+
+{% block extra_js %}
+    {{ metrics_payload|json_script:"metrics-data" }}
+    {{ history_payload|json_script:"history-data" }}
+    {% if result %}
+        {{ result|json_script:"initial-analysis" }}
+    {% endif %}
+    <script src="{% static 'js/whiteboard.js' %}"></script>
+{% endblock %}
